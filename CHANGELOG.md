@@ -2,6 +2,10 @@
 
 Restart your apps after every update.
 
+## Unreleased
+
+- Claudex MCP is now PromptSkiff MCP. Existing registrations, settings and run history still work. New installations use `bin/promptskiff-mcp.mjs`.
+
 ## 1.1.0
 
 **Added**

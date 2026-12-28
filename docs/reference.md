@@ -57,27 +57,27 @@ Call `message` without `reply_to`:
 
 The receipt says `queued` during startup or `steering` while the worker is active. A `delivered` event confirms that message ID. Reuse a `message_id` only to retry the same message.
 
-The provider can finish a tool call first, and a correction cannot undo completed work. If the turn ends before the correction arrives, Claudex continues the same session with it as a new turn.
+The provider can finish a tool call first, and a correction cannot undo completed work. If the turn ends before the correction arrives, PromptSkiff continues the same session with it as a new turn.
 
 ## Hosts that ignore MCP instructions
 
-Claudex tells the host how to relay answers, but the host decides what appears in the chat. If yours ignores that, add this to its own instructions:
+PromptSkiff tells the host how to relay answers, but the host decides what appears in the chat. If yours ignores that, add this to its own instructions:
 
-> For Claudex tasks, wait on the same run ID until completion. Resolve worker questions in this chat. Relay the final text once, verbatim, and show quota notices separately.
+> For PromptSkiff tasks, wait on the same run ID until completion. Resolve worker questions in this chat. Relay the final text once, verbatim, and show quota notices separately.
 
 ## Quotas
 
-`status` reads Codex account metadata and runs `agy usage --json` for Antigravity. Neither creates a conversation. Claude Code reports rate limits only during work and can omit the percentage. Claudex shows the last reported value or **unknown**, and never estimates from token counts.
+`status` reads Codex account metadata and runs `agy usage --json` for Antigravity. Neither creates a conversation. Claude Code reports rate limits only during work and can omit the percentage. PromptSkiff shows the last reported value or **unknown**, and never estimates from token counts.
 
 - `{"offline":true}` reads only local data. If there is no Codex reading yet, it can show older values from recent local session logs, marked unverified.
 - `{"provider":"codex"}` checks one account. `"include_models":true` adds model details.
 - Readings older than five minutes are marked stale. An expired window is unknown until the provider reports again.
 - Each notice level fires once per quota window. A jump past several levels shows only the most urgent one.
-- To record Claude's percentages, pipe your [status line](https://code.claude.com/docs/en/statusline) JSON to `node /absolute/path/to/claudex-mcp/bin/claudex-mcp.mjs --statusline`. It prints nothing on success, so keep your existing formatter.
+- To record Claude's percentages, pipe your [status line](https://code.claude.com/docs/en/statusline) JSON to `node /absolute/path/to/promptskiff-mcp/bin/promptskiff-mcp.mjs --statusline`. It prints nothing on success, so keep your existing formatter.
 
 ## Configuration
 
-Claudex creates `~/.claudex/providers.json` on first use. Set an absolute `CLAUDEX_HOME` in the host to use another folder. Every field is optional:
+PromptSkiff creates `~/.claudex/providers.json` on first use. Set an absolute `CLAUDEX_HOME` in the host to use another folder. Every field is optional:
 
 ```json
 {

@@ -3,7 +3,7 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
 export async function connect(env={}) {
-  const cmd = fileURLToPath(new URL('../bin/claudex-mcp.mjs',import.meta.url));
+  const cmd = fileURLToPath(new URL('../bin/promptskiff-mcp.mjs',import.meta.url));
   const child = spawn(process.execPath,[cmd],{env:{...process.env,...env},stdio:['pipe','pipe','inherit']});
   let id = 0;
   const pending = new Map();
