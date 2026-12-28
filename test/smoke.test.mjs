@@ -21,7 +21,8 @@ let client;
 before(async()=>{client=await connect(env);});
 after(async()=>{
   await client?.close();
-  fs.rmSync(tmp,{recursive:true,force:true,maxRetries:5});
+  try { fs.rmSync(tmp,{recursive:true,force:true,maxRetries:5}); }
+  catch (e) { if (process.platform!=='win32') throw e; } // a stopped mock can still hold the folder
 });
 test('legacy and sessionless discovery expose the same six tools',async()=>{
   const names = ['run','wait','message','status','refresh','cancel'];
@@ -335,7 +336,9 @@ test('the debug log records the exchange without tokens, accounts or CLI configu
 test('the update command fast-forwards, keeps settings and protects local changes',()=>isolated('./mock-cli.mjs',async({root})=>{
   const repo=fileURLToPath(new URL('..',import.meta.url));
   const origin=path.join(root,'origin'),copy=path.join(root,'copy');
-  const run=(command,args,cwd)=>spawnSync(command,args,{cwd,encoding:'utf8',env:{...process.env,CLAUDEX_HOME:root,GIT_CONFIG_GLOBAL:os.devNull,GIT_CONFIG_NOSYSTEM:'1'}});
+  const emptyConfig=path.join(root,'gitconfig');
+  fs.writeFileSync(emptyConfig,'');
+  const run=(command,args,cwd)=>spawnSync(command,args,{cwd,encoding:'utf8',env:{...process.env,CLAUDEX_HOME:root,GIT_CONFIG_GLOBAL:emptyConfig,GIT_CONFIG_NOSYSTEM:'1'}});
   const git=(cwd,...args)=>{
     const r=run('git',['-c','user.name=t','-c','user.email=t@example.invalid',...args],cwd);
     assert.equal(r.status,0,r.stderr);
@@ -347,7 +350,12 @@ test('the update command fast-forwards, keeps settings and protects local change
   git(origin,'add','.');
   git(origin,'commit','-qm','first');
   git(root,'clone','-q',origin,copy);
-  assert.match(update().stdout,/Already up to date/);
+  const current=update();
+  assert.match(current.stdout,/Already up to date/,current.stderr);
+  // A copy inside someone else's repository must not update that repository.
+  const nested=path.join(copy,'vendor');
+  for (const item of ['bin','lib','package.json']) fs.cpSync(path.join(repo,item),path.join(nested,item),{recursive:true});
+  assert.match(run(process.execPath,['bin/claudex-mcp.mjs','--update'],nested).stderr,/not its own Git checkout/);
   const next=JSON.parse(fs.readFileSync(path.join(origin,'package.json')));
   next.version='99.0.0';
   fs.writeFileSync(path.join(origin,'package.json'),JSON.stringify(next));

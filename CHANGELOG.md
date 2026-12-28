@@ -27,6 +27,7 @@ Restart your apps after every update.
 - Provider CLIs no longer receive the run token, and `CODEX_API_KEY` is ignored like other API keys.
 - A Codex crash reports the CLI's own error.
 - Quota notices fire again after a reset without a reset time.
+- On Windows, a run no longer fails when two processes use the same state file at once.
 - A leftover or lingering provider process no longer blocks the answer or cancellation.
 - A correction that arrives as a Codex turn ends runs as the next turn, and the first answer is kept.
 - A corrected Antigravity answer no longer contains text from before the correction.

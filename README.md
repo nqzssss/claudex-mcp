@@ -91,7 +91,7 @@ Runs continue if the host disconnects, and `status` can fetch the result later. 
 - **Quota notices** appear at 50% and 25% remaining. Claude Code does not always report a percentage, and Claudex then shows it as unknown.
 - **Settings** are in `~/.claudex/providers.json`: allowed folders, model aliases, CLI paths and notice levels. See [configuration](docs/reference.md#configuration).
 - **If something goes wrong,** ask for the Claudex `status` of that run. It returns the error, the provider's session ID and the run folder. See [debugging](docs/reference.md#debugging).
-- **Tested on macOS** with the three CLIs as hosts and as workers. Windows, Linux and desktop apps are [not verified yet](docs/verification.md#observed-compatibility).
+- **Tested on macOS** with the three CLIs as hosts and as workers. On Windows and Linux only the automated tests with simulated CLIs have run. Real CLIs there, and desktop apps, are [not verified yet](docs/verification.md#observed-compatibility).
 
 ## Update or remove
 

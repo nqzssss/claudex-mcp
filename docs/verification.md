@@ -34,7 +34,7 @@ Confirm that a new run actually exists with `status` and the run ID. Match its c
 
 ## Observed compatibility
 
-The offline suite passes on macOS with Node.js 22.24.0 and 26.4.0. Live checks on macOS with Node.js 26.4.0, Claude Code 2.1.358, Codex CLI 0.180.0 and Antigravity CLI 1.6.4. Each host called the MCP run tool for each worker. The stored receipt and the final text returned by the host were compared for each pair.
+The offline suite runs on every push to `main`, on Linux, macOS and Windows with Node.js 22 and 26. Live checks on macOS with Node.js 26.4.0, Claude Code 2.1.358, Codex CLI 0.180.0 and Antigravity CLI 1.6.4. Each host called the MCP run tool for each worker. The stored receipt and the final text returned by the host were compared for each pair.
 
 | Host ↓ / worker → | Claude Haiku | Codex Luna | Antigravity Helium |
 | --- | --- | --- | --- |
@@ -44,7 +44,7 @@ The offline suite passes on macOS with Node.js 22.24.0 and 26.4.0. Live checks o
 
 All three workers passed the question, reconnect, follow-up, file read, workspace edit and cancellation checks. Claude and Codex also delivered progress through the restricted worker tool. All three accepted a correction during an active run and returned only the corrected answer in turn one.
 
-These observations apply to the CLI hosts and versions above. Desktop chat interfaces, Windows, Linux, every subscription tier and every catalog entry have not been independently verified. Host permissions can require interactive approval. A server that appears connected with no tools may need a host restart after an update.
+These observations apply to the CLI hosts and versions above. Desktop chat interfaces, real CLIs on Windows and Linux, every subscription tier and every catalog entry have not been independently verified. Host permissions can require interactive approval. A server that appears connected with no tools may need a host restart after an update.
 
 ## Interfaces to recheck after a CLI update
 

@@ -1,5 +1,6 @@
 // An isolated executable for the smoke tests. Never call a real provider.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
@@ -42,13 +43,20 @@ if (args[0]==='auth') {
       if (args.includes('--resume') && args[args.indexOf('--resume')+1] !== session) process.exit(2);
       // Simulate a provider returning init and the terminal answer together.
       // Messages that arrived before startup must still resume exactly once.
-      if (text==='delay') await sleep(600);
-      emit({type:'system',subtype:'init',model:'claude-opus-5-6',session_id:session});
+      const init = {type:'system',subtype:'init',model:'claude-opus-5-6',session_id:session};
+      if (text==='delay') {
+        await sleep(600);
+        // One write, so nothing can be sent between the two lines.
+        process.stdout.write([init,{type:'result',subtype:'success',structured_output:{kind:'final',text}}]
+          .map(row=>JSON.stringify(row)+'\n').join(''));
+        continue;
+      }
+      emit(init);
       if (text==='hang') await sleep(30000);
       if (text==='pause') await sleep(700);
       if (text==='orphan') {
         // Leave a process behind that keeps this CLI's output open.
-        spawn(process.execPath,['-e','setTimeout(()=>{},20000)'],{stdio:['ignore','inherit','inherit']}).unref();
+        spawn(process.execPath,['-e','setTimeout(()=>{},20000)'],{cwd:os.tmpdir(),stdio:['ignore','inherit','inherit']}).unref();
         emit({type:'result',subtype:'success',structured_output:{kind:'final',text}});
         process.exit(0);
       }
