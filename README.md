@@ -6,8 +6,8 @@ Ask Claude Code to send a review to Codex CLI, or have Google Antigravity ask Cl
 
 ![Example in Claude Code. Codex starts a review of auth.ts, receives a correction to focus on expired tokens and reports a boundary bug in the same run.](docs/steering.gif)
 
-- **Steer all three CLIs live.** Send a correction or answer a worker’s question. If the turn has already ended, your message continues the same session.
-- **Add more workers in [`harnesses.json`](docs/reference.md#harness-workers).** Use DeepSeek Harness (DSH), OpenCode v2 or another unattended program with its own login.
+- **Steer Claude Code, Codex and Antigravity live.** Send a correction or answer a worker’s question. If the turn has already ended, your message continues the same session.
+- **Use DSH or OpenCode v2 by name.** PromptSkiff detects installed CLIs automatically. Ask it to send a task to `dsh` or `opencode`. Follow-ups continue the same session after the current turn. [Add other CLIs](docs/reference.md#register-another-program) in `harnesses.json`.
 - **Check quotas without a model call or new chat.** Codex and Antigravity report account usage directly. Claude shows its last reported value or `unknown`.
 - **Run locally with Node.js.** One stdio MCP server uses your signed-in CLIs. No API keys, package dependencies, build step or background service.
 
@@ -28,7 +28,7 @@ Already using Claudex? Keep your existing registration and checkout. Run `node b
 
 ## Manual setup
 
-**1. Check the requirements.** You need Node.js 22 or newer and a signed-in worker. Use a [registered harness](docs/reference.md#harness-workers) or one of these built-in CLIs:
+**1. Check the requirements.** You need Node.js 22 or newer and a signed-in worker. For [DeepSeek Harness or OpenCode v2](docs/reference.md#harness-workers), install the CLI and sign in. No PromptSkiff worker configuration is needed. For the three live-steering CLIs, check the sign-in below.
 
 | CLI | Command | Check the sign-in | Tested version |
 | --- | --- | --- | --- |
@@ -82,7 +82,7 @@ Ask in plain language:
 
 Name PromptSkiff or the model you want. Asking for just "a subagent" still uses the subagents built into your app.
 
-Built-in targets use `provider/model/effort`, for example `claude/opus/high`, `codex/gpt-6-luna/low` or `agy/helium/low`. The effort is optional unless a model exists only as separate effort variants. A registered harness also accepts its name alone, such as `dsh` or `opencode`.
+Use `dsh` or `opencode` for the default model. Claude Code, Codex and Antigravity use `provider/model/effort`, for example `claude/opus/high`, `codex/gpt-6-luna/low` or `agy/helium/low`. The effort is optional unless a model exists only as separate effort variants.
 
 | Tool | What it does |
 | --- | --- |

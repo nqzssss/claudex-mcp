@@ -2,11 +2,6 @@
   "harnesses": {
     "dsh": { "models": ["deepseek-flash", "deepseek-v4-pro"] },
     "opencode": {},
-    "review": {
-      "enabled": false,
-      "path": "/absolute/path/to/your-cli",
-      "read_args": ["--read-only", "--model", "{model}"],
-      "models": ["small", "large"]
-    }
+    "review": { "enabled": false, "read_args": ["--read-only"] }
   }
 }

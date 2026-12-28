@@ -466,6 +466,35 @@ const harnessTest = fn => isolated('./mock-cli.mjs',async ctx=>{
 },{env:{DEEPSEEK_API_KEY:'fake',OPENCODE_API_KEY:'fake'}});
 
 describe('registered harness workers',{concurrency:3},()=>{
+test('a fresh install finds both CLIs by name with a desktop PATH and no registry',async()=>{
+  const home=fs.mkdtempSync(path.join(tmp,'cli-home-'));
+  const fixture=new URL('./harness-cli.mjs',import.meta.url).href;
+  for (const name of ['dsh','opencode']) {
+    const bin=path.join(home,name==='dsh' ? '.local' : '.opencode','bin');
+    fs.mkdirSync(bin,{recursive:true});
+    if (process.platform==='win32') {
+      fs.writeFileSync(path.join(bin,name+'.cmd'),'exit /b 1');
+      const js=path.join(bin,'node_modules',name==='dsh' ? '@deepseek-ai/dsh/lib/bin.js' : '@opencode/cli/bin/opencode.cjs');
+      fs.mkdirSync(path.dirname(js),{recursive:true});
+      fs.writeFileSync(js,'import('+JSON.stringify(fixture)+');');
+    } else {
+      fs.writeFileSync(path.join(bin,name),'#!/usr/bin/env node\nimport('+JSON.stringify(fixture)+');\n',{mode:0o755});
+    }
+  }
+  await isolated('./mock-cli.mjs',async({local,root})=>{
+    const file=path.join(root,'harnesses.json');
+    assert.deepEqual(JSON.parse(fs.readFileSync(file)),{harnesses:{}});
+    fs.unlinkSync(file);
+    for (const target of ['dsh','opencode']) {
+      const {providers:[info]}=await local.tool('refresh',{provider:target});
+      assert.equal(info.installed,true,target);
+      assert.equal((await local.tool('run',{...task,target})).text,task.prompt);
+    }
+    fs.writeFileSync(file,JSON.stringify({harnesses:{dsh:{enabled:false}}}));
+    await assert.rejects(local.tool('run',{...task,target:'dsh'}),/disabled/);
+    assert.equal((await local.tool('run',{...task,target:'opencode'})).text,task.prompt);
+  },{env:{HOME:home,USERPROFILE:home,PATH:home}});
+});
 test('registry changes are visible without restarting or invoking a worker',()=>harnessTest(async({local,calls,configure})=>{
   const r = await local.tool('status',{offline:true,include_models:true});
   assert.deepEqual(r.providers.map(p=>p.provider),['claude','codex','agy','dsh','opencode','review']);
@@ -479,7 +508,7 @@ test('registry changes are visible without restarting or invoking a worker',()=>
   configure({dsh:{path:harnessCLI,enabled:false}});
   assert.equal((await local.tool('status',{provider:'dsh'})).providers[0].installed,false);
   await assert.rejects(local.tool('run',{...task,target:'dsh'}),/disabled/);
-  await assert.rejects(local.tool('refresh',{provider:'opencode'}),/Unknown/);
+  await assert.rejects(local.tool('refresh',{provider:'review'}),/Unknown/);
   assert.deepEqual(calls(),[]);
 }));
 test('DSH uses account authentication, explicit access and the exact session for queued turns',()=>harnessTest(async({local,calls})=>{

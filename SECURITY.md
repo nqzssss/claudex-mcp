@@ -21,7 +21,9 @@ Use trusted checkouts. Provider instructions and local customizations can affect
 
 The code accepts typed flags and uses argument arrays. Keep `providers.json`, `harnesses.json` and the executable search path under your control. Configured JavaScript paths run with Node.js. Never register a shell, interpreter that executes stdin, or program that treats a prompt as executable code. Do not load configuration received from an untrusted repository.
 
-Review the harness's permission rules, including project plugins and MCP tools, before registering it. PromptSkiff sends prompts through stdin and supplies no automatic approval flag. It can check the selected command, access arguments and session ID on resume. It cannot verify the account, permissions or billing behind a harness's own settings. Never put credentials in the registration or its arguments.
+PromptSkiff automatically recognizes the `dsh` and `opencode` commands. Only keep trusted executables in the [search locations](docs/reference.md#harness-workers). To prevent delegation to an installed CLI, set its entry to `{"enabled":false}` in `harnesses.json`. Additional programs require explicit registration.
+
+Review the harness's permission rules, including project plugins and MCP tools, before using it. PromptSkiff sends prompts through stdin and supplies no automatic approval flag. It can check the selected command, access arguments and session ID on resume. It cannot verify the account, permissions or billing behind a harness's own settings. Never put credentials in the registration or its arguments.
 
 ## Accounts and data
 

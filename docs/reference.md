@@ -18,7 +18,7 @@ Example arguments for `run`:
 }
 ```
 
-- **`target`** is `provider/model[/effort]`. An alias such as `claude/opus/high` follows the provider's current model. A versioned route such as `claude/opus5-6/xhigh` selects that version. Full native IDs also work. Ambiguous selections return an error.
+- **`target`** accepts a [harness name](#harness-workers) such as `dsh` or `opencode`, or `provider/model[/effort]`. An alias such as `claude/opus/high` follows the provider's current model. A versioned route such as `claude/opus5-6/xhigh` selects that version. Full native IDs also work. Ambiguous selections return an error.
 - **`access`** is `read` by default. `workspace` allows edits. Controls differ by provider, see [the access table](../SECURITY.md#worker-access).
 - **`wait_seconds`** limits how long the call stays open, from 0 to 30. It does not limit the worker. Each worker turn can take up to one hour.
 - **`idempotency_key`** makes a retry return the same run. Use a new key for a new job.
@@ -107,20 +107,7 @@ The model list refreshes on first use, after a CLI update, on expiry and for an 
 
 ## Harness workers
 
-Edit `harnesses.json` next to `providers.json` in `CLAUDEX_HOME` (default `~/.claudex`). PromptSkiff creates an empty file on startup. If both launchers are on PATH, this is enough.
-
-```json
-{
-  "harnesses": {
-    "dsh": {},
-    "opencode": {}
-  }
-}
-```
-
-Use the existing `refresh` tool with `{"provider":"dsh"}` to check the launcher and list configured models. Edits take effect on the next call. Neither `refresh` nor `status` starts a registered harness, checks login or measures quota. A missing executable shows as unavailable. Only register programs you trust with your workspace.
-
-Give `run` a harness name to use its first configured model, or select a listed ID with `name/model`. For example, send this request to a signed-in DSH installation.
+Install and sign in to [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/bundle/headless/README.md) or [OpenCode v2](https://opencode.ai/docs/). Use `dsh` or `opencode` as the target of `run`. No paths, keys or registration steps are required in PromptSkiff.
 
 ```json
 {
@@ -132,6 +119,10 @@ Give `run` a harness name to use its first configured model, or select a listed 
 
 Use `wait`, `status` and `cancel` as usual. DSH and OpenCode return plain answers. A `message` during a run queues another turn in that session. You can also continue after completion. Changing the launcher, removing the selected model or disabling the registration blocks follow-ups. Start a fresh run after switching accounts.
 
+To check discovery, call `refresh` with `{"provider":"dsh"}` or `{"provider":"opencode"}`. PromptSkiff checks PATH, common installation folders and standard Windows npm launchers. It checks `~/.opencode/bin` for OpenCode even when a desktop app has a limited PATH. A missing CLI shows as unavailable. Discovery checks the executable and configured choices only. It never starts either harness or verifies login, version or quota.
+
+**Optional settings.** Edit [`harnesses.json`](../examples/harnesses.json) next to `providers.json` in `CLAUDEX_HOME` (default `~/.claudex`). An empty or missing registry uses both defaults. Set `"enabled": false` on a worker to disable it. Use `models` to list allowed IDs. A bare target uses the first entry. To select a specific entry use `name/model`. Changes take effect on the next call.
+
 ### Choosing a harness
 
 - **[DSH](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/bundle/headless/README.md)** uses the headless profile. A [per-run overlay](../lib/dsh-login.yml) enables DSH's own saved sign-in and selects `deepseek-account`. Sign in to DeepSeek in DSH under the same `DSH_HOME`. The default model is `deepseek-flash`. To offer more, set `"models": ["deepseek-flash", "deepseek-v4-pro"]` in the entry. Availability depends on your account.
@@ -140,13 +131,12 @@ Use `wait`, `status` and `cancel` as usual. DSH and OpenCode return plain answer
 
 ### Register another program
 
-See the [example file](../examples/harnesses.json). Set `path` to an absolute executable or Node.js entry point (`.js`, `.mjs`, `.cjs`) when the name is absent from PATH. On Windows, use an executable or the underlying JavaScript file for an npm launcher. Set `"enabled": false` to disable any entry.
+Use the CLI name as the entry name. This example assumes a command called `review` is on PATH.
 
 ```json
 {
   "harnesses": {
     "review": {
-      "path": "/absolute/path/to/your-cli",
       "read_args": ["--read-only", "--model", "{model}"],
       "models": ["small", "large"]
     }
@@ -155,6 +145,8 @@ See the [example file](../examples/harnesses.json). Set `path` to an absolute ex
 ```
 
 Replace the example flags with your program's actual options. An entry needs `read_args` or `workspace_args` for each access mode it supports. Use `[]` only if the program already enforces that mode by default. If you list models, include the literal argument `{model}` in each array. Otherwise omit both the placeholder and `models`. Each argument stays separate. PromptSkiff never expands shell syntax or passes prompt text as a flag. Keep login details in your harness. See [worker access](../SECURITY.md#worker-access).
+
+Only set `path` if automatic discovery fails or you want to pin an installation. It takes an absolute executable or Node.js entry point (`.js`, `.mjs`, `.cjs`). Set `"enabled": false` to disable an entry.
 
 ## Debugging
 

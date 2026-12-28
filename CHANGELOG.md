@@ -4,7 +4,7 @@ Restart your apps after every update.
 
 ## Unreleased
 
-- Register DSH, OpenCode v2 and other local workers in `harnesses.json`. Use the existing tools and the harness's own login. DSH and OpenCode follow-ups resume the same session after each turn.
+- Use installed DSH and OpenCode v2 workers by name with the existing tools and the harness's own login. Follow-ups resume the same session after each turn. The optional `harnesses.json` configures model choices, disables workers and registers other CLIs.
 
 - Claudex MCP is now PromptSkiff MCP. Existing registrations, settings and run history still work. New installations use `bin/promptskiff-mcp.mjs`.
 
