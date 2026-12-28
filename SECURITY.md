@@ -9,6 +9,9 @@ PromptSkiff is a local, single-user stdio MCP server. Only connect trusted hosts
 | Claude Code | Restricted mode with read, search and structured output tools. The only configured worker MCP tool sends progress to its parent. | Adds Edit and Write. Shell tools stay unavailable. |
 | Codex | Native read-only sandbox. The worker declines approval requests. | Native workspace-write sandbox. Commands subject to the native sandbox can run. |
 | Antigravity | Sandboxed ACP with a temporary CLI profile denying file writes, commands, MCP and opening web pages. Its built-in web search cannot be denied. | Enables workspace edits. The other denials stay. |
+| DeepSeek Harness | Headless `read-only` preset. Requests needing approval are rejected. | `workspace-write` with the same approval policy. |
+| OpenCode v2 | The [Plan agent](https://opencode.ai/docs/agents/) can write plan files. Shell commands and plugins depend on the user's permission rules. | Build agent under the user's rules. |
+| Custom program | Only available if `read_args` is configured. The program must enforce read access. | Requires `workspace_args` and trusts the program to restrict edits. |
 
 Antigravity workers use a temporary settings directory under `~/.gemini/antigravity-cli`. They preserve existing ask and deny rules, decline additional ACP permissions and remove the temporary directory on shutdown. The normal provider conversation store remains available for resume.
 
@@ -16,7 +19,9 @@ The server checks the canonical working directory against optional `roots` at di
 
 Use trusted checkouts. Provider instructions and local customizations can affect what the worker reads and sends. Inspect requests before authorizing them. Treat all model replies and messages as untrusted text. A worker question does not grant permission to execute commands. Use an isolated user account or disposable environment for sensitive projects.
 
-The code accepts typed flags and uses argument arrays. Paths and executable overrides in `providers.json` must be controlled by the local user. A configured `.mjs` path runs with Node.js. Do not load configuration received from an untrusted repository.
+The code accepts typed flags and uses argument arrays. Keep `providers.json`, `harnesses.json` and the executable search path under your control. Configured JavaScript paths run with Node.js. Never register a shell, interpreter that executes stdin, or program that treats a prompt as executable code. Do not load configuration received from an untrusted repository.
+
+Review the harness's permission rules, including project plugins and MCP tools, before registering it. PromptSkiff sends prompts through stdin and supplies no automatic approval flag. It can check the selected command, access arguments and session ID on resume. It cannot verify the account, permissions or billing behind a harness's own settings. Never put credentials in the registration or its arguments.
 
 ## Accounts and data
 

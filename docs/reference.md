@@ -28,6 +28,8 @@ Example arguments for `run`:
 | Claude Code | `max_turns` from 1 to 100 | Live input with message replay |
 | Codex | `web_search` as `disabled`, `cached` or `live` | `turn/steer` |
 | Antigravity | `timeout_seconds` from 1 to 3600 | ACP `session/prompt` |
+| DSH and OpenCode v2 | None | Queued for the next turn in the same session |
+| Other registered programs | None | One turn only |
 
 Antigravity workers can read files by name but cannot list or search folders. Put the file paths they need in the prompt.
 
@@ -102,6 +104,57 @@ PromptSkiff creates `~/.claudex/providers.json` on first use. Set an absolute `C
 - **`debug: true`** records each run in detail. See [debugging](#debugging).
 
 The model list refreshes on first use, after a CLI update, on expiry and for an unknown model. A failed refresh keeps the last good list. Follow-ups keep the original folder, model, effort and access.
+
+## Harness workers
+
+Edit `harnesses.json` next to `providers.json` in `CLAUDEX_HOME` (default `~/.claudex`). PromptSkiff creates an empty file on startup. If both launchers are on PATH, this is enough.
+
+```json
+{
+  "harnesses": {
+    "dsh": {},
+    "opencode": {}
+  }
+}
+```
+
+Use the existing `refresh` tool with `{"provider":"dsh"}` to check the launcher and list configured models. Edits take effect on the next call. Neither `refresh` nor `status` starts a registered harness, checks login or measures quota. A missing executable shows as unavailable. Only register programs you trust with your workspace.
+
+Give `run` a harness name to use its first configured model, or select a listed ID with `name/model`. For example, send this request to a signed-in DSH installation.
+
+```json
+{
+  "target": "dsh",
+  "cwd": "/absolute/path/to/project",
+  "prompt": "Review the latest changes and report the most important issue."
+}
+```
+
+Use `wait`, `status` and `cancel` as usual. DSH and OpenCode return plain answers. A `message` during a run queues another turn in that session. You can also continue after completion. Changing the launcher, removing the selected model or disabling the registration blocks follow-ups. Start a fresh run after switching accounts.
+
+### Choosing a harness
+
+- **[DSH](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/bundle/headless/README.md)** uses the headless profile. A [per-run overlay](../lib/dsh-login.yml) enables DSH's own saved sign-in and selects `deepseek-account`. Sign in to DeepSeek in DSH under the same `DSH_HOME`. The default model is `deepseek-flash`. To offer more, set `"models": ["deepseek-flash", "deepseek-v4-pro"]` in the entry. Availability depends on your account.
+- **[OpenCode v2](https://opencode.ai/docs/cli/commands/#run)** uses standalone mode with its configured default model. To pin choices, set `"models": ["provider/model"]` with real IDs from your OpenCode setup and use `opencode/provider/model` as the target. Check the account and billing for each provider. [Plan and Build](https://opencode.ai/docs/agents/) follow OpenCode's own permissions.
+- **Other programs** must read the task from stdin, write the answer to stdout, and exit zero on success. Use a trusted wrapper if the harness only exposes an SDK or needs its own output parser. A GUI alone cannot accept a task this way.
+
+### Register another program
+
+See the [example file](../examples/harnesses.json). Set `path` to an absolute executable or Node.js entry point (`.js`, `.mjs`, `.cjs`) when the name is absent from PATH. On Windows, use an executable or the underlying JavaScript file for an npm launcher. Set `"enabled": false` to disable any entry.
+
+```json
+{
+  "harnesses": {
+    "review": {
+      "path": "/absolute/path/to/your-cli",
+      "read_args": ["--read-only", "--model", "{model}"],
+      "models": ["small", "large"]
+    }
+  }
+}
+```
+
+Replace the example flags with your program's actual options. An entry needs `read_args` or `workspace_args` for each access mode it supports. Use `[]` only if the program already enforces that mode by default. If you list models, include the literal argument `{model}` in each array. Otherwise omit both the placeholder and `models`. Each argument stays separate. PromptSkiff never expands shell syntax or passes prompt text as a flag. Keep login details in your harness. See [worker access](../SECURITY.md#worker-access).
 
 ## Debugging
 

@@ -453,3 +453,105 @@ test('notices fire again after a reset without a reset time',()=>isolated('./moc
   edit(w=>assert.deepEqual(w.alerted,[50]));
 }));
 });
+
+const harnessCLI = fileURLToPath(new URL('./harness-cli.mjs',import.meta.url));
+const harnessTest = fn => isolated('./mock-cli.mjs',async ctx=>{
+  const file = path.join(ctx.root,'harnesses.json');
+  const log = path.join(ctx.root,'calls');
+  const configure = harnesses => fs.writeFileSync(file,JSON.stringify({harnesses}));
+  const calls = () => fs.existsSync(log) ? fs.readFileSync(log,'utf8').trim().split('\n').map(s=>JSON.parse(s)) : [];
+  configure({dsh:{path:harnessCLI},opencode:{path:harnessCLI,models:['vendor/model']},
+    review:{path:harnessCLI,read_args:['--safe','--model','{model}'],models:['large','small']}});
+  await fn({...ctx,configure,calls});
+},{env:{DEEPSEEK_API_KEY:'fake',OPENCODE_API_KEY:'fake'}});
+
+describe('registered harness workers',{concurrency:3},()=>{
+test('registry changes are visible without restarting or invoking a worker',()=>harnessTest(async({local,calls,configure})=>{
+  const r = await local.tool('status',{offline:true,include_models:true});
+  assert.deepEqual(r.providers.map(p=>p.provider),['claude','codex','agy','dsh','opencode','review']);
+  assert.deepEqual(r.providers.at(-1).access,['read']);
+  assert.equal(r.providers.at(-1).resumable,false);
+  const [p] = (await local.tool('refresh',{provider:'opencode'})).providers;
+  assert.equal(p.installed,true);
+  assert.equal(p.resumable,true);
+  assert.equal(p.models[0].id,'vendor/model');
+  assert.deepEqual(p.quota,[]);
+  configure({dsh:{path:harnessCLI,enabled:false}});
+  assert.equal((await local.tool('status',{provider:'dsh'})).providers[0].installed,false);
+  await assert.rejects(local.tool('run',{...task,target:'dsh'}),/disabled/);
+  await assert.rejects(local.tool('refresh',{provider:'opencode'}),/Unknown/);
+  assert.deepEqual(calls(),[]);
+}));
+test('DSH uses account authentication, explicit access and the exact session for queued turns',()=>harnessTest(async({local,calls})=>{
+  const {run_id} = await local.tool('run',{...task,target:'dsh',prompt:'delay',wait_seconds:0});
+  assert.equal((await local.tool('message',{run_id,text:'again'})).delivery,'queued');
+  const r=await finished(local,run_id);
+  assert.equal(r.text,'resumed: again');
+  assert.equal(r.turn,2);
+  const [a,b]=calls();
+  assert.equal(a.model,'deepseek-flash');
+  assert.equal(a.args[0],'headless');
+  assert.match(fs.readFileSync(a.args[2],'utf8'),/provider: deepseek-account/);
+  assert.deepEqual(a.args.slice(3),['--json','--permission-mode','read-only','--approval-policy','never','-']);
+  assert.deepEqual(b.args.slice(-3),['--session-id','session-123','-']);
+  assert.equal((await local.tool('status',{run_id})).session_id,'session-123');
+  await local.tool('run',{...task,target:'dsh/deepseek-flash',access:'workspace'});
+  assert.ok(calls()[2].args.includes('workspace-write'));
+}));
+test('OpenCode keeps provider/model together and returns only the final step',()=>harnessTest(async({local,calls,configure})=>{
+  const args={...task,target:'opencode/vendor/model',prompt:'你好\n--auto $HOME'};
+  const r=await local.tool('run',args);
+  assert.equal(r.text,args.prompt);
+  assert.deepEqual(calls()[0].args,['run','--standalone','--format','json','--agent','plan','--model','vendor/model']);
+  await local.tool('message',{run_id:r.run_id,text:'next'});
+  assert.equal((await finished(local,r.run_id)).text,'resumed: next');
+  assert.deepEqual(calls()[1].args.slice(-2),['--session','session-123']);
+  configure({opencode:{path:harnessCLI}});
+  await assert.rejects(local.tool('message',{run_id:r.run_id,text:'no'}),/changed/);
+  await local.tool('run',{...args,target:'opencode',access:'workspace'});
+  assert.deepEqual(calls()[2].args,['run','--standalone','--format','json','--agent','build']);
+}));
+test('a custom program gets exact stdin, fixed argv and only configured access',()=>harnessTest(async({local,calls})=>{
+  const args={...task,target:'review/small',prompt:'--flag\n$(echo unsafe) "text" 🌍'};
+  const r=await local.tool('run',args);
+  assert.equal(r.text,args.prompt);
+  assert.deepEqual(calls(),[{args:['--safe','--model','small'],cwd}]);
+  await assert.rejects(local.tool('message',{run_id:r.run_id,text:'no'}),/one turn/);
+  await assert.rejects(local.tool('run',{...args,access:'workspace'}),/does not support/);
+  await assert.rejects(local.tool('run',{...args,target:'review/--flag'}),/configured model/);
+  await assert.rejects(local.tool('run',{...args,flags:{max_turns:1}}),/Unsupported/);
+  assert.equal(calls().length,1);
+}));
+test('unknown commands, reserved names, secrets and unsafe paths are rejected',()=>harnessTest(async({local,calls,configure})=>{
+  for (const target of ['node','constructor','../review','review/large/extra']) {
+    await assert.rejects(local.tool('run',{...task,target}));
+  }
+  for (const rows of [{claude:{}},{constructor:{}},{dsh:{api_key:'fake'}},{dsh:{path:'./dsh'}},
+    {review:{path:harnessCLI}},{review:{read_args:'shell'}},{review:{read_args:['{model}']}}]) {
+    configure(rows);
+    await assert.rejects(local.tool('status',{offline:true}),/harnesses.json/);
+  }
+  assert.deepEqual(calls(),[]);
+}));
+test('failed or incomplete output and a mismatched session never become answers',()=>harnessTest(async({local})=>{
+  for (const target of ['dsh','opencode']) {
+    for (const prompt of ['fail','partial','malformed']) {
+      const r=await local.call('run',{...task,target,prompt});
+      assert.equal(r.structuredContent.status,'error');
+      assert.doesNotMatch(JSON.stringify(r),/private diagnostic/);
+    }
+    const {run_id}=await local.tool('run',{...task,target});
+    await local.tool('message',{run_id,text:'change'});
+    assert.match((await finished(local,run_id)).error,/different conversation/);
+  }
+}));
+test('cancel stops a harness and rejects queued follow-ups',()=>harnessTest(async({local,calls})=>{
+  const {run_id}=await local.tool('run',{...task,target:'dsh',prompt:'hang',wait_seconds:0});
+  for(let i=0;i<100 && !calls().length;i++) await sleep(20);
+  await local.tool('message',{run_id,text:'never'});
+  await local.tool('cancel',{run_id});
+  const r=await finished(local,run_id);
+  assert.equal(r.status,'cancelled');
+  assert.equal(calls().length,1);
+}));
+});

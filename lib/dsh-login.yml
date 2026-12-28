@@ -1,0 +1,11 @@
+# Use the harness's saved credentials for this invocation only.
+- id: credentials
+  disabled: false
+- id: authorization
+  disabled: false
+- id: deepseek-account
+  disabled: false
+- id: agent-default-model
+  config:
+    provider: deepseek-account
+    model: !!js process.env.PROMPTSKIFF_DSH_MODEL

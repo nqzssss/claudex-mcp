@@ -9,6 +9,7 @@ node_modules/
 coverage/
 *.local.*
 /providers.json
+/harnesses.json
 /catalog.json
 /quota.json
 /runs/
