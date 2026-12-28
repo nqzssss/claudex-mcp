@@ -29,7 +29,9 @@ if (process.argv[2] === '--statusline') {
   process.exitCode = 2;
 } else {
   setup();
-  if (!child) cleanup();
+  // A settings mistake must reach the user as a tool error, not as a server
+  // that never connects.
+  if (!child) try { cleanup(); } catch {}
   serve();
 }
 

@@ -18,11 +18,13 @@ an existing claudex entry, then tell me what still needs a sign-in or a restart.
 
 **1. Check the requirements.** You need Node.js 22 or newer and at least one of these CLIs, signed in with your subscription:
 
-| CLI | Command | Check the sign-in |
-| --- | --- | --- |
-| Claude Code | `claude` | `claude auth status` |
-| Codex | `codex` | `codex login status` (must say ChatGPT) |
-| Antigravity | `agy` | `agy models` |
+| CLI | Command | Check the sign-in | Tested version |
+| --- | --- | --- | --- |
+| Claude Code | `claude` | `claude auth status` | 2.1.358 |
+| Codex | `codex` | `codex login status` (must say ChatGPT) | 0.180.0 |
+| Antigravity | `agy` | `agy models` | 1.6.4 |
+
+An older CLI may lack options that Claudex needs, so update it if a run reports an unknown option.
 
 **2. Clone the repo** to a folder that will stay there.
 
@@ -66,6 +68,8 @@ Ask in plain language:
 
 > Tell that worker to skip the tests and focus on the migration.
 
+Name Claudex or the model you want. Asking for just "a subagent" still uses the subagents built into your app.
+
 A target is `provider/model/effort`, for example `claude/opus/high`, `codex/gpt-6-luna/low` or `agy/helium/low`. The effort is optional unless a model exists only as separate effort variants. Available models come from your own account.
 
 | Tool | What it does |
@@ -83,6 +87,7 @@ Runs continue if the host disconnects, and `status` can fetch the result later. 
 
 - **Workers are read-only by default.** Ask for `workspace` access to allow edits. Workers run as your user and send project content to their provider, so read [Security and privacy](SECURITY.md) first.
 - **Delegated work uses your subscription allowance.** Checking models and quotas does not.
+- **Antigravity workers can read files but not list or search folders.** Name the files they need, or use Claude Code or Codex to explore a project.
 - **Quota notices** appear at 50% and 25% remaining. Claude Code does not always report a percentage, and Claudex then shows it as unknown.
 - **Settings** are in `~/.claudex/providers.json`: allowed folders, model aliases, CLI paths and notice levels. See [configuration](docs/reference.md#configuration).
 - **If something goes wrong,** ask for the Claudex `status` of that run. It returns the error, the provider's session ID and the run folder. See [debugging](docs/reference.md#debugging).

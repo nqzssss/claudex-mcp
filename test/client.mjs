@@ -39,5 +39,7 @@ export async function connect(env={}) {
     if (response.isError) throw Error(response.structuredContent?.error || response.content[0].text);
     return response.structuredContent;
   }
-  return {rpc,welcome,call,tool,kill:()=>child.kill('SIGKILL'),async close(){child.stdin.end();await closed;}};
+  // Cancels the request sent last, as a host does when the user presses Esc.
+  const abort = ()=>send({method:'notifications/cancelled',params:{requestId:id}});
+  return {rpc,welcome,call,tool,abort,kill:()=>child.kill('SIGKILL'),async close(){child.stdin.end();await closed;}};
 }

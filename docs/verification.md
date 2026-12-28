@@ -8,7 +8,7 @@ Run the following command at the repository root with Node.js. The tests use iso
 node --test test/smoke.test.mjs
 ```
 
-The checks cover both MCP handshakes, account-only status, catalog selection, workspace restrictions, concurrent retries, queue order, questions and replies, disconnects, cancellation, stale quota data and malformed responses. They also cover killed workers and servers, leftover provider processes and corrections that arrive too late, the update command and what the debug log leaves out.
+The checks cover both MCP handshakes, account-only status, catalog selection, workspace restrictions, concurrent retries, queue order, questions and replies, disconnects, cancellation, stale quota data and malformed responses. They also cover killed workers and servers, leftover provider processes and corrections that arrive too late, the update command, refused actions, settings mistakes and what the debug log leaves out.
 
 ## With your own subscriptions
 
@@ -34,7 +34,7 @@ Confirm that a new run actually exists with `status` and the run ID. Match its c
 
 ## Observed compatibility
 
-Live checks on macOS with Node.js 26.4.0, Claude Code 2.1.358, Codex CLI 0.180.0 and Antigravity CLI 1.6.4. Each host called the MCP run tool for each worker. The stored receipt and the final text returned by the host were compared for each pair.
+The offline suite passes on macOS with Node.js 22.24.0 and 26.4.0. Live checks on macOS with Node.js 26.4.0, Claude Code 2.1.358, Codex CLI 0.180.0 and Antigravity CLI 1.6.4. Each host called the MCP run tool for each worker. The stored receipt and the final text returned by the host were compared for each pair.
 
 | Host ↓ / worker → | Claude Haiku | Codex Luna | Antigravity Helium |
 | --- | --- | --- | --- |

@@ -225,7 +225,7 @@ const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function isolated(executable,fn,extra={}) {
   const root=fs.mkdtempSync(path.join(tmp,'fail-'));
   const file=fileURLToPath(new URL(executable,import.meta.url));
-  fs.writeFileSync(path.join(root,'providers.json'),JSON.stringify({providers:{claude:{path:file},codex:{path:file}},...extra.config}));
+  fs.writeFileSync(path.join(root,'providers.json'),JSON.stringify({providers:{claude:{path:file},codex:{path:file},agy:{path:file}},...extra.config}));
   const settings={CLAUDEX_HOME:root,...extra.env};
   const local=await connect(settings);
   const manifest=id=>path.join(root,'runs',id,'manifest.json');
@@ -290,11 +290,12 @@ test('a busy quota cache cannot hide a started run',{timeout:15000},()=>isolated
   await seen('operations.txt','turn');
   const lock=path.join(root,'quota.json.lock');
   fs.mkdirSync(lock);
+  fs.utimesSync(lock,new Date(),new Date(Date.now()+60000)); // never expires here
   try { assert.equal((await pending).text,'pause'); } finally { fs.rmdirSync(lock); }
 }));
-test('requested effort wins and the host messaging token stays private',()=>isolated('./mock-cli.mjs',async({local})=>{
-  assert.equal((await local.tool('run',{...task,prompt:'env'})).text,'xhigh none');
-},{env:{CLAUDE_CODE_EFFORT_LEVEL:'low',CLAUDE_CODE_MESSAGING_TOKEN:'host'}}));
+test('requested effort wins and tokens stay out of the CLI',()=>isolated('./mock-cli.mjs',async({local})=>{
+  assert.equal((await local.tool('run',{...task,prompt:'env'})).text,'xhigh none none none');
+},{env:{CLAUDE_CODE_EFFORT_LEVEL:'low',CLAUDE_CODE_MESSAGING_TOKEN:'host',CODEX_API_KEY:'key'}}));
 test('a missing root or an interrupted launch does not block other work',()=>isolated('./mock-cli.mjs',async({root,local})=>{
   const {createHash}=await import('node:crypto');
   fs.mkdirSync(path.join(root,'runs',createHash('sha256').update('run:k').digest('hex').slice(0,32)));
@@ -364,5 +365,83 @@ test('the update command fast-forwards, keeps settings and protects local change
   assert.match(updated.stdout,/Restart your apps/);
   assert.equal(run(process.execPath,['bin/claudex-mcp.mjs','--version'],copy).stdout.trim(),'99.0.0');
   assert.equal(fs.readFileSync(path.join(root,'providers.json'),'utf8'),settings);
+}));
+test('quota problems never refuse a run',{timeout:25000},()=>isolated('./steer-cli.mjs',async({root,local})=>{
+  await local.call('refresh',{scope:'models'});
+  const lock=path.join(root,'quota.json.lock');
+  fs.mkdirSync(lock);
+  fs.utimesSync(lock,new Date(),new Date(Date.now()+60000));
+  try {
+    const started=await Promise.all(['claude/opus/low','codex/test/high','agy/gemini-test-low'].map(target=>
+      local.tool('run',{...task,target,wait_seconds:0})));
+    for (const {run_id} of started) {
+      assert.match(run_id,/^[0-9a-f]{32}$/);
+      await local.call('cancel',{run_id});
+    }
+  } finally { fs.rmdirSync(lock); }
+},{env:{TEST_USAGE:'fail'}}));
+test('a settings mistake is reported by the tools',()=>isolated('./mock-cli.mjs',async({root,settings})=>{
+  fs.writeFileSync(path.join(root,'providers.json'),'{"debug": true "roots": []}');
+  const next=await connect(settings);
+  try { await assert.rejects(next.tool('status'),/Cannot read providers.json \(invalid JSON\)/); } finally { await next.close(); }
+}));
+test('a CLI that does not exit after answering cannot hold the answer',{timeout:15000},()=>isolated('./mock-cli.mjs',async({local})=>{
+  const {run_id}=await local.tool('run',{...task,prompt:'linger',wait_seconds:0});
+  assert.equal((await finished(local,run_id)).text,'linger');
+}));
+test('Antigravity explains a refused action, and old worker profiles are removed',()=>{
+  const home=fs.mkdtempSync(path.join(tmp,'home-')),base=path.join(home,'.gemini','antigravity-cli');
+  for (const name of ['claudex-old123','claudex-new123','claudex-notes']) fs.mkdirSync(path.join(base,name),{recursive:true});
+  for (const name of ['claudex-old123','claudex-notes']) fs.utimesSync(path.join(base,name),new Date(0),new Date(0));
+  return isolated('./steer-cli.mjs',async({local})=>{
+    const {run_id}=await local.tool('run',{...task,target:'agy/gemini-test-low',prompt:'forbidden',wait_seconds:0});
+    const r=await finished(local,run_id);
+    assert.equal(r.text,'explained',r.error);
+    assert.equal(r.turn,1);
+    assert.deepEqual(fs.readdirSync(base).sort(),['claudex-new123','claudex-notes']);
+  },{env:{TEST_PROVIDER:'agy',HOME:home,USERPROFILE:home}});
+});
+test('a CLI that needs Node starts under a minimal PATH',{skip:process.platform==='win32'},()=>{
+  const script=path.join(tmp,'npm-style-cli');
+  fs.writeFileSync(script,'#!/usr/bin/env node\nimport('+JSON.stringify(new URL('./mock-cli.mjs',import.meta.url).href)+');\n',{mode:0o755});
+  return isolated('./mock-cli.mjs',async({local})=>{
+    const r=await local.tool('status',{provider:'codex'});
+    assert.equal(r.providers[0].subscription,'signed in',r.providers[0].error);
+  },{env:{PATH:'/usr/bin:/bin'},config:{providers:{codex:{path:script}}}});
+});
+test('cancelling Antigravity during a correction does not report it as delivered',{timeout:15000},()=>{
+  const home=fs.mkdtempSync(path.join(tmp,'home-'));
+  return isolated('./steer-cli.mjs',async({local,seen})=>{
+    const {run_id}=await local.tool('run',{...task,target:'agy/gemini-test-low',wait_seconds:0});
+    await seen('trace','ready');
+    await local.tool('message',{run_id,text:'hold'});
+    await seen('trace','held');
+    await local.tool('cancel',{run_id});
+    await finished(local,run_id);
+    const r=await local.tool('status',{run_id});
+    assert.equal(r.status,'cancelled');
+    assert.deepEqual(r.events.map(e=>e.kind),['rejected','cancelled']);
+  },{env:{TEST_PROVIDER:'agy',HOME:home,USERPROFILE:home}});
+});
+test('a run cancelled before it starts launches no worker',()=>isolated('./mock-cli.mjs',async({root,local})=>{
+  const pending=local.call('run',{...task,wait_seconds:0});
+  local.abort();
+  const r=await pending;
+  assert.equal(r.isError,true);
+  assert.match(r.content[0].text,/Cancelled before/);
+  assert.deepEqual(fs.readdirSync(path.join(root,'runs')),[]);
+}));
+test('a Codex crash keeps its own error',()=>isolated('./steer-cli.mjs',async({local})=>{
+  const {run_id}=await local.tool('run',{...task,target:'codex/test/high',prompt:'crash',wait_seconds:0});
+  assert.match((await finished(local,run_id)).error,/disk full/);
+},{env:{TEST_PROVIDER:'codex'}}));
+test('notices fire again after a reset without a reset time',()=>isolated('./mock-cli.mjs',async({root,local})=>{
+  const file=path.join(root,'quota.json');
+  assert.deepEqual((await local.tool('status',{provider:'codex'})).notices.map(n=>n.threshold),[50]);
+  const edit=fn=>{const c=JSON.parse(fs.readFileSync(file)); fn(c.codex.windows[0]); fs.writeFileSync(file,JSON.stringify(c));};
+  // The mock always reports 28% left. Mark a lower level as already fired.
+  edit(w=>{w.alerted=[50,25];});
+  await local.tool('status',{provider:'codex'});
+  edit(w=>assert.deepEqual(w.alerted,[50]));
 }));
 });

@@ -13,6 +13,7 @@ if (args[0]==='auth') {
   emit({loggedIn:true,authMethod:'claude.ai',apiProvider:'firstParty',email:'mock@example.invalid'});
 } else if (args[0]==='usage') {
   note('usage');
+  if (process.env.TEST_USAGE==='fail') process.exit(1);
   emit({status:'SUCCESS',num_turns:0,conversation_id:'',command:{data:{groups:[
     {name:'Gemini',buckets:[{window:'5h',remaining_fraction:0.19},{window:'weekly',disabled:true,remaining_fraction:1}]}
   ]}}});
@@ -51,9 +52,16 @@ if (args[0]==='auth') {
         emit({type:'result',subtype:'success',structured_output:{kind:'final',text}});
         process.exit(0);
       }
+      if (text==='linger') {
+        // Answer, then ignore the end of input.
+        setInterval(()=>{},1000);
+        emit({type:'result',subtype:'success',structured_output:{kind:'final',text}});
+        continue;
+      }
       if (text==='env') {
-        const {CLAUDE_CODE_EFFORT_LEVEL:effort,CLAUDE_CODE_MESSAGING_TOKEN:token='none'}=process.env;
-        emit({type:'result',subtype:'success',structured_output:{kind:'final',text:effort+' '+token}});
+        const {CLAUDE_CODE_EFFORT_LEVEL:effort,CLAUDE_CODE_MESSAGING_TOKEN:token='none',
+          CLAUDEX_PARENT_TOKEN:parent='none',CODEX_API_KEY:key='none'}=process.env;
+        emit({type:'result',subtype:'success',structured_output:{kind:'final',text:[effort,token,parent,key].join(' ')}});
         continue;
       }
       if (text==='malformed') emit({type:'result',subtype:'success',result:'plain text'});

@@ -29,12 +29,17 @@ Example arguments for `run`:
 | Codex | `web_search` as `disabled`, `cached` or `live` | `turn/steer` |
 | Antigravity | `timeout_seconds` from 1 to 3600 | ACP `session/prompt` |
 
+Antigravity workers can read files by name but cannot list or search folders. Put the file paths they need in the prompt.
+
 ## Follow a run
 
 1. Save the returned `run_id` and `cursor`.
 2. While the status is `running`, call `wait` with `run_id` and `after` set to the last cursor. For up to 32 parallel runs, use `run_ids` and a `cursors` object keyed by run ID. Remove finished runs from the batch.
 3. On `question`, call `message` with `run_id`, `text` and the returned `reply_to` number. Then keep waiting.
-4. On `done`, relay the first text block verbatim. Receipts and quota notices are separate blocks.
+4. If a run stops with the status `message`, the worker needs a reply that is not a direct question. Answer with `message` without `reply_to`, then keep waiting.
+5. On `done`, relay the first text block verbatim. Receipts and quota notices are separate blocks.
+
+Cancelling the `run` call before it returns stops a run that has not started yet. After that, use `cancel`.
 
 After a disconnect, `status` with the run ID returns the stored result. A run whose worker was killed reports an error and accepts no more messages.
 
@@ -123,4 +128,6 @@ Start with `status` and the run ID. It returns the state, the error, the confirm
 
 The log contains your prompts and any file content the worker read. Run tokens, account details and your Codex configuration are left out. It stops at 20 MB and is deleted with the run. Turn it off when you are done, and check it before sharing it.
 
-**If the server does not connect,** run its command from your MCP configuration in a terminal with `--version` added. It should print the version. If it does, test it without your app by running `node --test test/smoke.test.mjs` in the cloned folder.
+**If the server does not connect,** run its command from your MCP configuration in a terminal with `--version` added. It should print the version. Then run it without `--version`: it should wait silently, and any startup error appears there. Stop it with Ctrl+C. To test it without your app, run `node --test test/smoke.test.mjs` in the cloned folder.
+
+**If every tool call reports `Cannot read providers.json`,** the file has a JSON mistake, such as a missing comma.
