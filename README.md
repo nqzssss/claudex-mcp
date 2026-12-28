@@ -1,80 +1,45 @@
 # Claudex MCP
 
-Delegate work to **Claude Code, Codex or Google Antigravity** from any coding harness that supports local stdio MCP. Choose a model and reasoning effort, steer the worker, and get its answer back in the conversation where you started.
+Let your coding agent hand work to **Claude Code, Codex or Google Antigravity**, using the subscriptions you already have. Pick a model and effort, correct the worker while it runs, and get its answer back in the same chat.
 
-Claudex uses the coding CLIs and subscriptions you already have. It runs locally on Node.js with no package installation, build step, proxy or always-on daemon.
+It is a local stdio MCP server for any host that supports MCP. It runs your installed CLIs, needs no API keys and has no dependencies, build step or background service.
 
-```text
-Your coding harness
-        │ stdio MCP
-     Claudex
-        ├── Claude Code     claude/opus5-6/xhigh
-        ├── Codex           codex/gpt-6-luna/low
-        └── Antigravity     agy/helium/low
-```
+## Let your agent set it up
 
-These are example routes. Available models and effort levels depend on your account and CLI versions.
-
-## Let your coding agent set it up
-
-Paste this into an agent that can run local commands. It sets up every installed, supported CLI and checks existing subscription sign-ins without sending a task to a model.
+Paste this into your coding agent:
 
 ```text
-Set up Claudex MCP from https://github.com/nqzssss/claudex-mcp on this machine.
-Reuse an existing checkout of that repo or clone it into a stable location.
-Read its README and SECURITY.md. Check for Node.js 22+ and find every installed
-Claude Code (claude), Codex (codex) and Antigravity (agy) CLI. Use my existing
-subscription logins. Never copy credentials, add API keys or change billing.
-
-For each installed CLI, inspect its current MCP registration and use the README
-commands to register claudex at user scope over stdio with absolute paths to
-Node and bin/claudex-mcp.mjs. Skip an identical entry. Preserve unrelated
-settings and ask before replacing a conflicting entry. Keep my provider pins,
-disabled providers, workspace limits and permissions. If a host cannot find
-a CLI on PATH, set only its executable path in my Claudex providers.json.
-
-Verify each registration. Connect to the server, list its six tools and call
-refresh with scope "all", then status. If the current chat has not reloaded
-the tools yet, use the local check below. Do not start a worker or use a
-model prompt for verification. Report each host and subscription separately,
-with model counts, any missing sign-ins and which hosts need a restart.
-Mark unknown quota values as unknown. Leave working providers usable even
-if another is missing or signed out.
+Set up https://github.com/nqzssss/claudex-mcp on this machine. Clone it to a permanent folder and
+follow "Manual setup" in its README for every supported CLI I have installed. Ask me before replacing
+an existing claudex entry, then tell me what still needs a sign-in or a restart.
 ```
 
-From the checkout, this check uses the same stdio protocol as the host. It checks the server independently of host registration.
+## Manual setup
 
-```sh
-node --input-type=module -e '
-  import { connect } from "./test/client.mjs";
-  const client = await connect();
-  try {
-    console.log((await client.rpc("tools/list", {})).tools.map(t => t.name));
-    await client.tool("refresh", { scope: "all" });
-    console.log((await client.call("status")).content[0].text);
-  } finally { await client.close(); }
-'
-```
+**1. Check the requirements.** You need Node.js 22 or newer and at least one of these CLIs, signed in with your subscription:
 
-## Get started
+| CLI | Command | Check the sign-in |
+| --- | --- | --- |
+| Claude Code | `claude` | `claude auth status` |
+| Codex | `codex` | `codex login status` (must say ChatGPT) |
+| Antigravity | `agy` | `agy models` |
 
-Use Node.js 22 or newer and at least one signed-in provider CLI on your PATH. Start the provider normally to sign in with its subscription. For Codex use ChatGPT sign-in. You can install the others later.
+**2. Clone the repo** to a folder that will stay there.
 
 ```sh
 git clone https://github.com/nqzssss/claudex-mcp.git
 cd claudex-mcp
-node bin/claudex-mcp.mjs --help
 ```
 
-Run the line for each **host** you want to use from the checkout. The examples below use a POSIX shell.
+**3. Register it** in each app you want to delegate *from*. Run these in the cloned folder:
 
 ```sh
-claude mcp add --scope user --transport stdio claudex -- "$(command -v node)" "$PWD/bin/claudex-mcp.mjs"
+claude mcp add --scope user claudex -- "$(command -v node)" "$PWD/bin/claudex-mcp.mjs"
 codex mcp add claudex -- "$(command -v node)" "$PWD/bin/claudex-mcp.mjs"
 agy mcp add claudex "$(command -v node)" "$PWD/bin/claudex-mcp.mjs"
 ```
 
-For another host, add a stdio entry to its MCP configuration. Replace both example paths with absolute paths on your machine. The Node path matters for GUI hosts that have a different PATH.
+For any other MCP host, add this to its configuration with your own absolute paths:
 
 ```json
 {
@@ -87,117 +52,46 @@ For another host, add a stdio entry to its MCP configuration. Replace both examp
 }
 ```
 
-Restart or reconnect the host. Try these prompts in order.
+**4. Restart the app** and ask: *"Use Claudex status to show my providers and quotas."* This does not use a model.
 
-> Use Claudex refresh to list the providers and models I can use.
+If the server stops connecting after a Node.js upgrade, the path to Node has probably changed, which is common with nvm. Remove the entry and register it again.
 
-> Use Claudex status to show the remaining quotas and their reset times.
+## Use it
 
-> Ask Claudex to delegate a read-only review of the current diff to Claude Opus at high effort. Wait for the worker and relay its answer verbatim.
+Ask in plain language:
 
-The first two operations request metadata. Delegation uses your provider allowance. The agent runs with your local privileges and can send project context to its provider. Read [Security and privacy](SECURITY.md) before granting access to a workspace.
+> Use Claudex to have Claude Opus at high effort review the current diff. Wait for it and show me the answer verbatim.
 
-## The six tools
+> Refresh Claudex and list the models I can use.
 
-| Tool | Purpose |
+> Tell that worker to skip the tests and focus on the migration.
+
+A target is `provider/model/effort`, for example `claude/opus/high`, `codex/gpt-6-luna/low` or `agy/helium/low`. The effort is optional unless a model exists only as separate effort variants. Available models come from your own account.
+
+| Tool | What it does |
 | --- | --- |
-| `run` | Start a task. Choose `target`, absolute `cwd`, `prompt` and optional flags. |
-| `wait` | Receive events or the answer from one run or a batch of up to 32. |
-| `message` | Send a correction, answer a question or resume a completed conversation. |
-| `status` | Show subscriptions, quotas and active runs. Pass `run_id` for one stored result. |
-| `refresh` | Rediscover models or refresh account metadata for one or all providers. |
-| `cancel` | Interrupt a run. Repeating the request is safe. |
+| `run` | Starts a task in a folder |
+| `wait` | Returns progress, questions and the answer |
+| `message` | Corrects a running worker, answers its question or continues a finished run |
+| `status` | Shows quotas and active runs, or one stored result |
+| `refresh` | Updates the model list and quotas |
+| `cancel` | Stops a run |
 
-### Send a task
+Runs continue if the host disconnects, and `status` can fetch the result later. See the [reference](docs/reference.md) for arguments, flags and the message flow.
 
-Example arguments for `run` in a trusted checkout.
+## Good to know
 
-```json
-{
-  "target": "claude/opus5-6/xhigh",
-  "cwd": "/absolute/path/to/project",
-  "prompt": "Read the release notes and identify any missing migration steps.",
-  "access": "read",
-  "flags": { "max_turns": 8 },
-  "wait_seconds": 15,
-  "idempotency_key": "release-review-042"
-}
-```
+- **Workers are read-only by default.** Ask for `workspace` access to allow edits. Workers run as your user and send project content to their provider, so read [Security and privacy](SECURITY.md) first.
+- **Delegated work uses your subscription allowance.** Checking models and quotas does not.
+- **Quota notices** appear at 50% and 25% remaining. Claude Code does not always report a percentage, and Claudex then shows it as unknown.
+- **Settings** are in `~/.claudex/providers.json`: allowed folders, model aliases, CLI paths and notice levels. See [configuration](docs/reference.md#configuration).
+- **Tested on macOS** with the three CLIs as hosts and as workers. Windows, Linux and desktop apps are [not verified yet](docs/verification.md#observed-compatibility).
 
-Use `provider/model[/effort]`. A moving alias such as `claude/opus/high` follows the provider. A versioned route such as `claude/opus5-6/xhigh` selects that version. Full native IDs also work. Choose an effort for families that expose several model variants. Ambiguous selections and unsupported flags return an error.
+## Update or remove
 
-| Worker | Additional flags | Input while busy |
-| --- | --- | --- |
-| Claude Code | `max_turns` from 1 to 100 | Live input with Claude message replay |
-| Codex | `web_search` set to `disabled`, `cached` or `live` | Live input via `turn/steer` |
-| Antigravity | `timeout_seconds` from 1 to 3600 | Live input via ACP `session/prompt` |
+To update, run `git pull` in the cloned folder and restart your apps.
 
-`access` defaults to `read`. Request `workspace` explicitly to allow edits. Provider controls differ. See [the access table](SECURITY.md#worker-access). Each worker turn has a one-hour time limit. `wait_seconds` only controls how long the MCP call stays open, from zero to 30 seconds.
-
-### Steer a running worker
-
-Start with `wait_seconds` set to zero to get a run ID immediately. Send a correction with `message` while the worker is running. The same call works for every provider.
-
-```json
-{
-  "run_id": "94ee63468b454250936ef19e6b23cef1",
-  "message_id": "narrow-review-1",
-  "text": "Focus on the migration only. Skip the rest of the review."
-}
-```
-
-Replace the example ID with the one from `run`. The initial receipt says `queued` during startup or `steering` while the worker is active. Call `wait` from the receipt's cursor. A `delivered` event identifies the message by ID. Keep waiting for the answer.
-
-The provider can finish a tool call before applying a correction. Steering cannot undo work already performed. If completion wins the race, Claudex continues the saved session and labels the follow-up as a new turn.
-
-### Handle replies
-
-1. Save the returned `run_id` and `cursor`. Retry a lost start with the same unique `idempotency_key` and arguments. Use a new key for a new job.
-2. While the status is `running`, call `wait` with `run_id` and `after` set to the last cursor. For parallel runs use `run_ids` and a `cursors` object keyed by run ID. Remove finished runs from the batch.
-3. For `question`, call `message` with `run_id`, `text`, and the returned `reply_to` number. For a regular message or follow-up omit `reply_to`. Supply a unique `message_id` for retry protection. Continue waiting from the returned cursor.
-4. On `done`, relay the first text block verbatim. Keep the receipt and quota notices separate. A disconnected host can reconnect and fetch the result using `status` with the run ID. Use `cancel` to stop the job explicitly.
-
-The host controls how tool results become visible chat replies. Claudex returns the answer as text and structured data and supplies relay instructions. It cannot wake every idle chat. For hosts that ignore MCP server instructions, add this line to the host's own instructions.
-
-> For Claudex tasks, wait on the same run ID until completion. Resolve worker questions in this chat. Relay the final text once, verbatim, and show quota notices separately.
-
-## Quotas without a model prompt
-
-`status` reads Codex account metadata and runs `agy usage --json` for Antigravity. Neither operation creates a conversation. Claude Code reports rate-limit events during work and can omit the percentage. Claudex shows the last observed value or **unknown**. It never uses token counts to guess your subscription balance.
-
-- Use `{"offline":true}` for a local snapshot with no provider launches. If the Codex cache is empty, the offline reader can show historical windows from recent local rollout tails, marked unverified.
-- Use `{"provider":"codex"}` to query just one account. Include `"include_models":true` for model details. Run `refresh` with `scope` set to `models`, `quota` or `all` to refresh explicitly.
-- Readings older than five minutes are marked stale. Expired windows show an unknown balance until the provider reports again.
-- Alerts default to **50% and 25% remaining**. Each window emits a notice once per threshold on a relevant result. A jump across both thresholds emits only the more urgent notice. Notices are separate text blocks and structured `notices`.
-- Optionally feed your existing [Claude status line](https://code.claude.com/docs/en/statusline) JSON to `node /absolute/path/to/claudex-mcp/bin/claudex-mcp.mjs --statusline` on stdin. The command records rate-limit fields and prints nothing. Keep your existing formatter for display.
-
-## Configuration
-
-Claudex creates `~/.claudex/providers.json` on first use. Set an absolute `CLAUDEX_HOME` in the host to isolate state. All fields below are optional. Replace the example paths before using them.
-
-```json
-{
-  "providers": {
-    "claude": { "aliases": { "review": "claude-opus-5-6" } },
-    "codex": { "thresholds": [30, 10] },
-    "agy": { "path": "/absolute/path/to/agy", "enabled": true }
-  },
-  "roots": ["/absolute/path/to/trusted-projects"],
-  "thresholds": [50, 25],
-  "model_ttl_seconds": 21600,
-  "retention_days": 14
-}
-```
-
-Use `claude/review/high` for that pin. Set `enabled` to false to disable a provider, or `thresholds` to an empty array to silence its notices. A configured executable is trusted code. Keep configuration out of project files.
-
-The model catalog refreshes on first use, executable change, expiry or an unknown selection. A failed refresh preserves the last good catalog. Follow-ups keep the original workspace, provider, model, effort and access. A missing session or rejected selection surfaces an error.
-
-## Verification and removal
-
-Run `node --test test/smoke.test.mjs` for offline checks using local fixtures. See [verification](docs/verification.md) for a live test and the compatibility matrix.
-
-To remove the integration, unregister it in each configured host, then remove the checkout if desired. Stored runs live separately under `CLAUDEX_HOME`. Cancel running workers before removing the server.
+To remove it, unregister it, then delete the cloned folder. Settings and stored runs are in `~/.claudex`.
 
 ```sh
 claude mcp remove --scope user claudex
@@ -207,4 +101,4 @@ agy mcp remove claudex
 
 ## License
 
-[MIT](LICENSE). Independent project. Provider CLIs, trademarks, accounts and usage terms belong to their respective owners.
+[MIT](LICENSE). This is an independent project. The provider CLIs, trademarks and usage terms belong to their owners.
