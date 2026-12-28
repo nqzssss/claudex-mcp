@@ -26,6 +26,8 @@ after(async()=>{
 test('legacy and sessionless discovery expose the same six tools',async()=>{
   const names = ['run','wait','message','status','refresh','cancel'];
   assert.equal(client.welcome.protocolVersion,'2025-11-25');
+  const {version}=JSON.parse(fs.readFileSync(new URL('../package.json',import.meta.url)));
+  assert.equal(client.welcome.serverInfo.version,version);
   assert.deepEqual((await client.rpc('tools/list',{})).tools.map(t=>t.name),names);
   const _meta={'io.modelcontextprotocol/protocolVersion':'2026-07-28'};
   for (const method of ['server/discover','tools/list']) {
@@ -311,4 +313,56 @@ test('unknown options fail instead of waiting for input',()=>{
   assert.equal(broken.stdout,'');
   assert.equal(broken.stderr.trim().split('\n').length,1);
 });
+test('status locates a run and the debug log is off by default',()=>isolated('./mock-cli.mjs',async({root,local})=>{
+  const {run_id}=await local.tool('run',task);
+  const r=await local.call('status',{run_id});
+  assert.equal(r.structuredContent.session_id,'mock-session');
+  assert.equal(r.structuredContent.folder,path.join(root,'runs',run_id));
+  assert.match(r.content[1].text,/session mock-session · folder /);
+  assert.ok(!fs.existsSync(path.join(r.structuredContent.folder,'debug.log')));
+}));
+test('the debug log records the exchange without tokens, accounts or CLI configuration',()=>isolated('./steer-cli.mjs',async({root,local,manifest})=>{
+  const {run_id}=await local.tool('run',{...task,target:'codex/test/high',prompt:'late'});
+  assert.equal(JSON.parse(fs.readFileSync(manifest(run_id))).status,'done');
+  const file=path.join(root,'runs',run_id,'debug.log');
+  const text=fs.readFileSync(file,'utf8');
+  for (const part of ['Turn 1 with codex/test/high','send {"jsonrpc":"2.0","id":','"method":"turn/start"','"method":"turn/completed"','exit code 0']) assert.ok(text.includes(part),part);
+  assert.ok(text.includes('"result":"[omitted]"'));
+  assert.doesNotMatch(text,/secret-|CLAUDEX_PARENT_TOKEN":"(?!\[redacted\])/);
+  if (process.platform!=='win32') assert.equal(fs.statSync(file).mode & 0o777,0o600);
+},{env:{TEST_PROVIDER:'codex'},config:{debug:true}}));
+test('the update command fast-forwards, keeps settings and protects local changes',()=>isolated('./mock-cli.mjs',async({root})=>{
+  const repo=fileURLToPath(new URL('..',import.meta.url));
+  const origin=path.join(root,'origin'),copy=path.join(root,'copy');
+  const run=(command,args,cwd)=>spawnSync(command,args,{cwd,encoding:'utf8',env:{...process.env,CLAUDEX_HOME:root,GIT_CONFIG_GLOBAL:os.devNull,GIT_CONFIG_NOSYSTEM:'1'}});
+  const git=(cwd,...args)=>{
+    const r=run('git',['-c','user.name=t','-c','user.email=t@example.invalid',...args],cwd);
+    assert.equal(r.status,0,r.stderr);
+  };
+  const update=()=>run(process.execPath,['bin/claudex-mcp.mjs','--update'],copy);
+  for (const item of ['bin','lib','package.json']) fs.cpSync(path.join(repo,item),path.join(origin,item),{recursive:true});
+  assert.match(run(process.execPath,['bin/claudex-mcp.mjs','--update'],origin).stderr,/not a Git checkout/);
+  git(origin,'init','-q');
+  git(origin,'add','.');
+  git(origin,'commit','-qm','first');
+  git(root,'clone','-q',origin,copy);
+  assert.match(update().stdout,/Already up to date/);
+  const next=JSON.parse(fs.readFileSync(path.join(origin,'package.json')));
+  next.version='99.0.0';
+  fs.writeFileSync(path.join(origin,'package.json'),JSON.stringify(next));
+  git(origin,'commit','-qam','second');
+  const file=path.join(copy,'lib','tools.mjs'),original=fs.readFileSync(file);
+  fs.appendFileSync(file,'// mine\n');
+  const refused=update();
+  assert.equal(refused.status,1);
+  assert.match(refused.stderr,/local changes/);
+  assert.match(fs.readFileSync(file,'utf8'),/mine/);
+  fs.writeFileSync(file,original);
+  const settings=fs.readFileSync(path.join(root,'providers.json'),'utf8');
+  const updated=update();
+  assert.match(updated.stdout,/to 99\.0\.0/,updated.stderr);
+  assert.match(updated.stdout,/Restart your apps/);
+  assert.equal(run(process.execPath,['bin/claudex-mcp.mjs','--version'],copy).stdout.trim(),'99.0.0');
+  assert.equal(fs.readFileSync(path.join(root,'providers.json'),'utf8'),settings);
+}));
 });

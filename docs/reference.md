@@ -84,7 +84,8 @@ Claudex creates `~/.claudex/providers.json` on first use. Set an absolute `CLAUD
   "roots": ["/absolute/path/to/trusted-projects"],
   "thresholds": [50, 25],
   "model_ttl_seconds": 21600,
-  "retention_days": 14
+  "retention_days": 14,
+  "debug": false
 }
 ```
 
@@ -93,5 +94,33 @@ Claudex creates `~/.claudex/providers.json` on first use. Set an absolute `CLAUD
 - **`enabled: false`** turns a provider off.
 - **`roots`** limits the folders workers can start in. A root that does not exist permits nothing.
 - **`thresholds`** sets the notice levels. An empty array turns notices off.
+- **`debug: true`** records each run in detail. See [debugging](#debugging).
 
 The model list refreshes on first use, after a CLI update, on expiry and for an unknown model. A failed refresh keeps the last good list. Follow-ups keep the original folder, model, effort and access.
+
+## Debugging
+
+Nothing runs in the background. Each app starts its own server when it connects and ends it when it closes. Each run is a separate process that ends with its answer.
+
+Start with `status` and the run ID. It returns the state, the error, the confirmed model, the events, `session_id` and `folder`. The folder is `~/.claudex/runs/<run_id>` and holds:
+
+| File | Contents |
+| --- | --- |
+| `manifest.json` | State, model, provider session, error |
+| `events.jsonl` | Timeline of messages, questions and answers |
+| `turn-N.json` | The answer of each turn |
+| `debug.log` | Only with `debug` on, see below |
+
+**What the worker read and ran** is in the provider's own transcript. Search for the session ID in:
+
+| Worker | Folder |
+| --- | --- |
+| Claude Code | `~/.claude/projects` |
+| Codex | `~/.codex/sessions` |
+| Antigravity | `~/.gemini/antigravity-cli/conversations` |
+
+**To see the full exchange,** set `"debug": true` in `~/.claudex/providers.json`. It applies to the next run or follow-up, without a restart. `debug.log` then records the CLI command, every message sent and received including tool calls, error output and the exit code. Follow it live with `tail -f`.
+
+The log contains your prompts and any file content the worker read. Run tokens, account details and your Codex configuration are left out. It stops at 20 MB and is deleted with the run. Turn it off when you are done, and check it before sharing it.
+
+**If the server does not connect,** run its command from your MCP configuration in a terminal with `--version` added. It should print the version. If it does, test it without your app by running `node --test test/smoke.test.mjs` in the cloned folder.

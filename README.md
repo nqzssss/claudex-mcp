@@ -85,11 +85,16 @@ Runs continue if the host disconnects, and `status` can fetch the result later. 
 - **Delegated work uses your subscription allowance.** Checking models and quotas does not.
 - **Quota notices** appear at 50% and 25% remaining. Claude Code does not always report a percentage, and Claudex then shows it as unknown.
 - **Settings** are in `~/.claudex/providers.json`: allowed folders, model aliases, CLI paths and notice levels. See [configuration](docs/reference.md#configuration).
+- **If something goes wrong,** ask for the Claudex `status` of that run. It returns the error, the provider's session ID and the run folder. See [debugging](docs/reference.md#debugging).
 - **Tested on macOS** with the three CLIs as hosts and as workers. Windows, Linux and desktop apps are [not verified yet](docs/verification.md#observed-compatibility).
 
 ## Update or remove
 
-To update, run `git pull` in the cloned folder and restart your apps.
+Run this in the cloned folder, then restart your apps. It keeps your settings and stops if you have changed the code. The [changelog](CHANGELOG.md) lists what is new.
+
+```sh
+node bin/claudex-mcp.mjs --update
+```
 
 To remove it, unregister it, then delete the cloned folder. Settings and stored runs are in `~/.claudex`.
 

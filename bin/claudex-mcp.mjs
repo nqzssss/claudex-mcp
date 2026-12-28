@@ -1,9 +1,15 @@
 #!/usr/bin/env node
-import { setup,cleanup } from '../lib/store.mjs';
+import { setup,cleanup,version } from '../lib/store.mjs';
 import { child,callTool,definitions,instructions } from '../lib/tools.mjs';
 import { observe,statusLineLimits } from '../lib/quota.mjs';
+import { selfUpdate } from '../lib/update.mjs';
 
-const usage = 'claudex-mcp runs an MCP server over stdio. --statusline reads Claude status JSON from stdin.';
+const usage = `claudex-mcp ${version} runs an MCP server over stdio. Your MCP host starts it.
+
+  --version     Print the installed version
+  --update      Update this checkout and keep your settings
+  --statusline  Record quotas from Claude status line JSON on stdin
+  --help        Show this help`;
 if (process.argv[2] === '--statusline') {
   let input = '';
   for await (const chunk of process.stdin) input += chunk;
@@ -13,6 +19,11 @@ if (process.argv[2] === '--statusline') {
   } catch (e) { console.error('claudex-mcp: '+e.message); process.exitCode = 1; }
 } else if (process.argv[2] === '--help') {
   console.log(usage);
+} else if (process.argv[2] === '--version') {
+  console.log(version);
+} else if (process.argv[2] === '--update') {
+  try { console.log(selfUpdate()); }
+  catch (e) { console.error(e.message); process.exitCode = 1; }
 } else if (process.argv[2]) {
   console.error('Unknown option '+process.argv[2]+'\n'+usage);
   process.exitCode = 2;
@@ -23,7 +34,7 @@ if (process.argv[2] === '--statusline') {
 }
 
 function serve() {
-  const serverInfo = {name:'claudex',version:'1.0.0'};
+  const serverInfo = {name:'claudex',version};
   const versions = ['2025-11-25','2025-06-18','2025-03-26','2024-11-05'];
   const modern = '2026-07-28';
   const hints = {ttlMs:60000,cacheScope:'private'};

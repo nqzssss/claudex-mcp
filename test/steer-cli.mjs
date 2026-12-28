@@ -25,10 +25,10 @@ if (acp || codex || args.includes('--input-format') && !args.includes('--no-sess
       if (m.id == null) continue;
       log(m.method);
       if (m.method==='initialize') result({protocolVersion:1,agentCapabilities:{sessionCapabilities:{resume:{}}}});
-      else if (m.method==='account/read') result({account:{type:'chatgpt'}});
+      else if (m.method==='account/read') result({account:{type:'chatgpt',email:'secret-email@example.invalid'}});
       else if (m.method==='account/rateLimits/read') result({rateLimits:{}});
       else if (m.method==='model/list') result({data:[{model:'test',supportedReasoningEfforts:[{reasoningEffort:'high'}]}]});
-      else if (m.method==='config/read') result({config:{}});
+      else if (m.method==='config/read') result({config:{mcp_servers:{other:{command:'x',args:['secret-arg'],env:{KEY:'secret-env'}},web:{url:'https://example.invalid/secret-url'}}}});
       else if (m.method==='thread/start' || m.method==='thread/resume') result({thread:{id:sessionId},model:'test',modelProvider:'openai',sandbox:{type:'readOnly'},cwd:process.cwd()});
       else if (m.method==='turn/start') {
         result({turn:{id:'t'}});

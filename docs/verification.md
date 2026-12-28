@@ -8,7 +8,7 @@ Run the following command at the repository root with Node.js. The tests use iso
 node --test test/smoke.test.mjs
 ```
 
-The checks cover both MCP handshakes, account-only status, catalog selection, workspace restrictions, concurrent retries, queue order, questions and replies, disconnects, cancellation, stale quota data and malformed responses. They also cover killed workers and servers, leftover provider processes and corrections that arrive too late.
+The checks cover both MCP handshakes, account-only status, catalog selection, workspace restrictions, concurrent retries, queue order, questions and replies, disconnects, cancellation, stale quota data and malformed responses. They also cover killed workers and servers, leftover provider processes and corrections that arrive too late, the update command and what the debug log leaves out.
 
 ## With your own subscriptions
 
