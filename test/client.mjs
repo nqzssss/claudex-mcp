@@ -9,6 +9,11 @@ export async function connect(env={}) {
   const pending = new Map();
   const send = msg => child.stdin.write(JSON.stringify({jsonrpc:'2.0',...msg})+'\n');
   const closed = new Promise(resolve=>child.on('close',resolve));
+  // Fail open requests with the server. Their timers would delay the exit.
+  closed.then(()=>{
+    for (const finish of pending.values()) finish({error:{message:'Server stopped'}});
+    pending.clear();
+  });
   function rpc(method,params) {
     return new Promise((resolve,reject)=>{
       const key = ++id;
@@ -34,5 +39,5 @@ export async function connect(env={}) {
     if (response.isError) throw Error(response.structuredContent?.error || response.content[0].text);
     return response.structuredContent;
   }
-  return {rpc,welcome,call,tool,async close(){child.stdin.end();await closed;}};
+  return {rpc,welcome,call,tool,kill:()=>child.kill('SIGKILL'),async close(){child.stdin.end();await closed;}};
 }

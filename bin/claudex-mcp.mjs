@@ -3,14 +3,21 @@ import { setup,cleanup } from '../lib/store.mjs';
 import { child,callTool,definitions,instructions } from '../lib/tools.mjs';
 import { observe,statusLineLimits } from '../lib/quota.mjs';
 
-setup();
+const usage = 'claudex-mcp runs an MCP server over stdio. --statusline reads Claude status JSON from stdin.';
 if (process.argv[2] === '--statusline') {
   let input = '';
   for await (const chunk of process.stdin) input += chunk;
-  await observe('claude',statusLineLimits(JSON.parse(input)),'status-line');
+  try {
+    setup();
+    await observe('claude',statusLineLimits(JSON.parse(input)),'status-line');
+  } catch (e) { console.error('claudex-mcp: '+e.message); process.exitCode = 1; }
 } else if (process.argv[2] === '--help') {
-  console.log('claudex-mcp runs an MCP server over stdio. --statusline reads Claude status JSON from stdin.');
+  console.log(usage);
+} else if (process.argv[2]) {
+  console.error('Unknown option '+process.argv[2]+'\n'+usage);
+  process.exitCode = 2;
 } else {
+  setup();
   if (!child) cleanup();
   serve();
 }

@@ -1,10 +1,12 @@
-import { test, after, before } from 'node:test';
+import { test, after, before, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { connect } from './client.mjs';
+import { claudeLimits,codexLimits } from '../lib/quota.mjs';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(),'claudex-test-'));
 const cwd = fs.realpathSync(tmp);
@@ -214,4 +216,99 @@ test('a pending Claude acknowledgment cannot block cancellation',{timeout:10000}
     assert.equal(result.status,'cancelled');
     assert.ok(!result.events.some(e=>e.kind==='delivered'));
   } finally {await local.close();}
+});
+
+// Failure handling. Each case gets its own state directory.
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+async function isolated(executable,fn,extra={}) {
+  const root=fs.mkdtempSync(path.join(tmp,'fail-'));
+  const file=fileURLToPath(new URL(executable,import.meta.url));
+  fs.writeFileSync(path.join(root,'providers.json'),JSON.stringify({providers:{claude:{path:file},codex:{path:file}},...extra.config}));
+  const settings={CLAUDEX_HOME:root,...extra.env};
+  const local=await connect(settings);
+  const manifest=id=>path.join(root,'runs',id,'manifest.json');
+  const seen=async(name,text)=>{
+    for (let i=0;i<150;i++) {
+      try { if (fs.readFileSync(path.join(root,name),'utf8').split('\n').includes(text)) return; } catch {}
+      await sleep(20);
+    }
+    assert.fail('The mock never reported '+text);
+  };
+  try { await fn({root,local,settings,manifest,seen}); } finally { await local.close(); }
+}
+const finished=async(connection,run_id)=>{
+  let r,after=0;
+  do { r=(await connection.call('wait',{run_id,after,wait_seconds:5})).structuredContent; after=r.cursor; } while (r.status==='running');
+  return r;
+};
+// Separate state makes these safe to run side by side.
+describe('failure handling',{concurrency:4},()=>{
+test('a killed worker is closed, refuses messages and expires',()=>isolated('./mock-cli.mjs',async({local,settings,manifest,seen})=>{
+  const {run_id}=await local.tool('run',{...task,prompt:'hang',wait_seconds:0});
+  await seen('operations.txt','turn');
+  const state=()=>JSON.parse(fs.readFileSync(manifest(run_id)));
+  process.kill(state().pid,'SIGKILL');
+  while ((await local.call('status',{run_id})).structuredContent.status==='running') await sleep(20);
+  await assert.rejects(local.tool('message',{run_id,text:'hello'}),/closed/);
+  assert.equal((await local.call('cancel',{run_id})).structuredContent.status,'error');
+  // A PID can be reused. An old record must not look alive or stay forever.
+  const old={...state(),status:'running',pid:process.pid,updated_at:'2000-01-01T00:00:00Z'};
+  fs.writeFileSync(manifest(run_id),JSON.stringify(old));
+  assert.equal((await local.call('status',{run_id})).structuredContent.status,'error');
+  await (await connect(settings)).close();
+  assert.ok(!fs.existsSync(manifest(run_id)));
+}));
+test('a prompt cut short by a killed server never runs as a complete task',()=>isolated('./mock-cli.mjs',async({root,local,settings})=>{
+  const prompt='\u4f60'.repeat(250000);
+  local.rpc('tools/call',{name:'run',arguments:{...task,prompt,wait_seconds:0}}).catch(()=>{});
+  const find=()=>fs.readdirSync(path.join(root,'runs')).find(n=>/^[0-9a-f]{32}$/.test(n) && fs.existsSync(path.join(root,'runs',n,'manifest.json')));
+  while (!find()) await sleep(2);
+  local.kill();
+  const next=await connect(settings);
+  try {
+    const r=await finished(next,find());
+    if (r.status==='done') assert.equal(r.text.length,prompt.length);
+    else assert.match(r.error,/cut short/);
+  } finally {await next.close();}
+}));
+test('a leftover process holding provider output cannot block the answer',{timeout:10000},()=>isolated('./mock-cli.mjs',async({local})=>{
+  const {run_id}=await local.tool('run',{...task,prompt:'orphan',wait_seconds:0});
+  assert.equal((await finished(local,run_id)).text,'orphan');
+}));
+test('a correction Codex refuses is delivered as the next turn',{timeout:10000},()=>isolated('./steer-cli.mjs',async({local,seen})=>{
+  const {run_id}=await local.tool('run',{...task,target:'codex/test/high',wait_seconds:0});
+  await seen('trace','ready');
+  await local.tool('message',{run_id,text:'late'});
+  const r=await finished(local,run_id);
+  assert.equal(r.text,'late');
+  assert.equal(r.turn,2);
+},{env:{TEST_PROVIDER:'codex'}}));
+test('a busy quota cache cannot hide a started run',{timeout:15000},()=>isolated('./mock-cli.mjs',async({root,local,seen})=>{
+  const pending=local.tool('run',{...task,prompt:'pause',wait_seconds:5});
+  await seen('operations.txt','turn');
+  const lock=path.join(root,'quota.json.lock');
+  fs.mkdirSync(lock);
+  try { assert.equal((await pending).text,'pause'); } finally { fs.rmdirSync(lock); }
+}));
+test('requested effort wins and the host messaging token stays private',()=>isolated('./mock-cli.mjs',async({local})=>{
+  assert.equal((await local.tool('run',{...task,prompt:'env'})).text,'xhigh none');
+},{env:{CLAUDE_CODE_EFFORT_LEVEL:'low',CLAUDE_CODE_MESSAGING_TOKEN:'host'}}));
+test('a missing root or an interrupted launch does not block other work',()=>isolated('./mock-cli.mjs',async({root,local})=>{
+  const {createHash}=await import('node:crypto');
+  fs.mkdirSync(path.join(root,'runs',createHash('sha256').update('run:k').digest('hex').slice(0,32)));
+  assert.equal((await local.tool('run',{...task,idempotency_key:'k'})).text,'hello');
+},{config:{roots:[path.join(tmp,'not-mounted'),cwd]}}));
+test('usage above the limit counts as nothing remaining',()=>{
+  assert.equal(claudeLimits({rateLimitType:'five_hour',utilization:1.02})[0].remaining,0);
+  assert.equal(codexLimits({rateLimits:{primary:{usedPercent:101}}})[0].remaining,0);
+});
+test('unknown options fail instead of waiting for input',()=>{
+  const bin=fileURLToPath(new URL('../bin/claudex-mcp.mjs',import.meta.url));
+  const cli=(option,input='')=>spawnSync(process.execPath,[bin,option],{input,env:{...process.env,...env},encoding:'utf8'});
+  assert.equal(cli('--unknown').status,2);
+  const broken=cli('--statusline','{');
+  assert.equal(broken.status,1);
+  assert.equal(broken.stdout,'');
+  assert.equal(broken.stderr.trim().split('\n').length,1);
+});
 });

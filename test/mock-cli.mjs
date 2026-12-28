@@ -1,6 +1,7 @@
 // An isolated executable for the smoke tests. Never call a real provider.
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { setTimeout as sleep } from 'node:timers/promises';
 const args = process.argv.slice(2);
@@ -43,6 +44,18 @@ if (args[0]==='auth') {
       if (text==='delay') await sleep(600);
       emit({type:'system',subtype:'init',model:'claude-opus-5-6',session_id:session});
       if (text==='hang') await sleep(30000);
+      if (text==='pause') await sleep(700);
+      if (text==='orphan') {
+        // Leave a process behind that keeps this CLI's output open.
+        spawn(process.execPath,['-e','setTimeout(()=>{},20000)'],{stdio:['ignore','inherit','inherit']}).unref();
+        emit({type:'result',subtype:'success',structured_output:{kind:'final',text}});
+        process.exit(0);
+      }
+      if (text==='env') {
+        const {CLAUDE_CODE_EFFORT_LEVEL:effort,CLAUDE_CODE_MESSAGING_TOKEN:token='none'}=process.env;
+        emit({type:'result',subtype:'success',structured_output:{kind:'final',text:effort+' '+token}});
+        continue;
+      }
       if (text==='malformed') emit({type:'result',subtype:'success',result:'plain text'});
       else emit({type:'result',subtype:'success',structured_output:
         text==='ask' ? {kind:'question',text:'Color?'} :

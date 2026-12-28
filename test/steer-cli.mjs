@@ -12,6 +12,10 @@ const log = op => fs.appendFileSync(path.join(home,'trace'),op+'\n');
 const acp = args[0]==='acp', codex = args[0]==='app-server';
 const answer = text => ({kind:'final',text});
 const incoming = () => log('ready');
+function finish(text) {
+  send({method:'item/completed',params:{threadId:sessionId,turnId:'t',item:{type:'agentMessage',text:JSON.stringify(answer(text))}}});
+  send({method:'turn/completed',params:{threadId:sessionId,turn:{id:'t',status:'completed'}}});
+}
 if (acp || codex || args.includes('--input-format') && !args.includes('--no-session-persistence')) {
   let original;
   for await (const line of createInterface({input:process.stdin})) {
@@ -25,13 +29,21 @@ if (acp || codex || args.includes('--input-format') && !args.includes('--no-sess
       else if (m.method==='account/rateLimits/read') result({rateLimits:{}});
       else if (m.method==='model/list') result({data:[{model:'test',supportedReasoningEfforts:[{reasoningEffort:'high'}]}]});
       else if (m.method==='config/read') result({config:{}});
-      else if (m.method==='thread/start') result({thread:{id:sessionId},model:'test',modelProvider:'openai',sandbox:{type:'readOnly'},cwd:process.cwd()});
-      else if (m.method==='turn/start') {result({turn:{id:'t'}});incoming();}
-      else if (m.method==='turn/steer') {
-        result({turnId:'t'});
+      else if (m.method==='thread/start' || m.method==='thread/resume') result({thread:{id:sessionId},model:'test',modelProvider:'openai',sandbox:{type:'readOnly'},cwd:process.cwd()});
+      else if (m.method==='turn/start') {
+        result({turn:{id:'t'}});
+        incoming();
+        if (m.params.input[0].text==='late') finish('late');
+      } else if (m.method==='turn/steer') {
         const text=m.params.input[0].text;
-        send({method:'item/completed',params:{threadId:sessionId,turnId:'t',item:{type:'agentMessage',text:JSON.stringify(answer(text))}}});
-        send({method:'turn/completed',params:{threadId:sessionId,turn:{id:'t',status:'completed'}}});
+        if (text==='late') {
+          // The turn is already ending when the correction arrives.
+          send({jsonrpc:'2.0',id:m.id,error:{code:-32600,message:'no active turn to steer'}});
+          setTimeout(finish,30,'original');
+        } else {
+          result({turnId:'t'});
+          finish(text);
+        }
       } else if (m.method==='session/new') {
         result({sessionId,models:{availableModels:[{modelId:'gemini-test-low'}]},modes:{currentModeId:'default'}});
       } else if (m.method==='session/prompt') {
@@ -41,9 +53,10 @@ if (acp || codex || args.includes('--input-format') && !args.includes('--no-sess
         } else {
           // ACP ends the superseded request while its replacement is still
           // open. Only the replacement's answer should reach the parent.
+          const chunk = text => send({method:'session/update',params:{sessionId,update:{sessionUpdate:'agent_message_chunk',content:{type:'text',text}}}});
+          chunk('{"kind":"final","text":"unfinis');
           result({stopReason:'end_turn'},original);
-          send({method:'session/update',params:{sessionId,update:{sessionUpdate:'agent_message_chunk',content:{type:'text',
-            text:JSON.stringify(answer(m.params.prompt[0].text.includes('BLUE') ? 'BLUE' : 'wrong'))}}}});
+          chunk(JSON.stringify(answer(m.params.prompt[0].text.includes('BLUE') ? 'BLUE' : 'wrong')));
           result({stopReason:'end_turn'});
         }
       } else result();
