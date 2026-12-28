@@ -1,0 +1,14 @@
+/.claudex/
+.env
+.env.*
+*.log
+*.jsonl
+*.pem
+.DS_Store
+node_modules/
+coverage/
+*.local.*
+/providers.json
+/catalog.json
+/quota.json
+/runs/
