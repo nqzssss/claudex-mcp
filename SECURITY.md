@@ -8,7 +8,9 @@ Claudex is a local, single-user stdio MCP server. Only connect trusted hosts. Ev
 | --- | --- | --- |
 | Claude Code | Restricted mode with read, search and structured output tools. The only configured worker MCP tool sends progress to its parent. | Adds Edit and Write. Shell tools stay unavailable. |
 | Codex | Native read-only sandbox. The worker declines approval requests. | Native workspace-write sandbox. Commands subject to the native sandbox can run. |
-| Antigravity | Deny rules for file writes, commands, MCP and web actions. | Enables workspace edits while retaining command, MCP and web denials. |
+| Antigravity | Sandboxed ACP with a temporary CLI profile denying file writes, commands, MCP and web actions. | Enables workspace edits while retaining command, MCP and web denials. |
+
+Antigravity workers use a temporary settings directory under `~/.gemini/antigravity-cli`. They preserve existing ask and deny rules, decline additional ACP permissions and remove the temporary directory on shutdown. The normal provider conversation store remains available for resume.
 
 The server checks the canonical working directory against optional `roots` at dispatch and on resume. **Configure roots before using a host that can choose arbitrary directories.** If omitted, the host may choose any existing directory. This check limits the starting workspace. It does not create an operating-system isolation boundary for file reads, plugins, hooks, provider configuration or child processes.
 

@@ -158,3 +158,60 @@ test('offline rollover ignores truncated JSON and never exposes rollout text',as
     assert.ok(!JSON.stringify(data).includes('secret fixture'));
   } finally {await offline.close();}
 });
+for (const [provider,target] of Object.entries({claude:task.target,codex:'codex/test/high',agy:'agy/gemini-test-low'})) {
+  test(provider+' applies a live correction before the first turn finishes',{timeout:15000},async()=>{
+    const root=fs.mkdtempSync(path.join(tmp,'steer-'));
+    const executable=fileURLToPath(new URL('./steer-cli.mjs',import.meta.url));
+    fs.writeFileSync(path.join(root,'providers.json'),JSON.stringify({providers:{[provider]:{path:executable}}}));
+    const local=await connect({CLAUDEX_HOME:root,TEST_PROVIDER:provider,HOME:root,USERPROFILE:root});
+    const trace=()=>fs.readFileSync(path.join(root,'trace'),'utf8');
+    let run_id;
+    try {
+      ({run_id}=await local.tool('run',{...task,target,prompt:'Red',wait_seconds:0}));
+      for (let i=0;i<150;i++) {
+        if (fs.existsSync(path.join(root,'trace')) && trace().includes('ready')) break;
+        await new Promise(resolve=>setTimeout(resolve,20));
+      }
+      assert.match(trace(),/ready/);
+      const request={run_id,text:'BLUE',message_id:'color'};
+      await local.tool('message',request);
+      assert.ok((await local.tool('message',request)).duplicate);
+      let r;
+      const events=[];
+      do {
+        r=await local.tool('wait',{run_id,after:r?.cursor || 0,wait_seconds:3});
+        events.push(...r.events);
+        assert.ok(r.events.length || r.status!=='running','No live delivery before the original prompt ended');
+      } while (r.status==='running');
+      assert.equal(r.text,'BLUE');
+      assert.equal(r.turn,1);
+      assert.deepEqual(events.map(e=>e.kind),['delivered','final']);
+      assert.equal(events[0].message_id,'color');
+      assert.equal(trace().split('\n').filter(x=>x==='ready').length,1);
+      if (provider==='agy') assert.equal(trace().split('\n').filter(x=>x==='session/prompt').length,2);
+    } finally {
+      if (run_id) await local.call('cancel',{run_id});
+      await local.close();
+    }
+  });
+}
+test('a pending Claude acknowledgment cannot block cancellation',{timeout:10000},async()=>{
+  const root=fs.mkdtempSync(path.join(tmp,'cancel-'));
+  const executable=fileURLToPath(new URL('./steer-cli.mjs',import.meta.url));
+  fs.writeFileSync(path.join(root,'providers.json'),JSON.stringify({providers:{claude:{path:executable}}}));
+  const local=await connect({CLAUDEX_HOME:root,TEST_PROVIDER:'claude'});
+  try {
+    const {run_id}=await local.tool('run',{...task,wait_seconds:0});
+    await local.tool('message',{run_id,text:'hold'});
+    const trace=path.join(root,'trace');
+    for (let i=0;i<150;i++) {
+      if (fs.existsSync(trace) && fs.readFileSync(trace,'utf8').includes('live')) break;
+      await new Promise(resolve=>setTimeout(resolve,20));
+    }
+    await local.tool('cancel',{run_id});
+    assert.match(fs.readFileSync(trace,'utf8'),/live/);
+    const result=await local.tool('wait',{run_id,wait_seconds:4});
+    assert.equal(result.status,'cancelled');
+    assert.ok(!result.events.some(e=>e.kind==='delivered'));
+  } finally {await local.close();}
+});

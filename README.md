@@ -128,11 +128,27 @@ Use `provider/model[/effort]`. A moving alias such as `claude/opus/high` follows
 
 | Worker | Additional flags | Input while busy |
 | --- | --- | --- |
-| Claude Code | `max_turns` from 1 to 100 | Queued for the next turn |
-| Codex | `web_search` set to `disabled`, `cached` or `live` | Live steering when accepted |
-| Antigravity | `timeout_seconds` from 1 to 3600 | Queued for the next turn |
+| Claude Code | `max_turns` from 1 to 100 | Live input with Claude message replay |
+| Codex | `web_search` set to `disabled`, `cached` or `live` | Live input via `turn/steer` |
+| Antigravity | `timeout_seconds` from 1 to 3600 | Live input via ACP `session/prompt` |
 
 `access` defaults to `read`. Request `workspace` explicitly to allow edits. Provider controls differ. See [the access table](SECURITY.md#worker-access). Each worker turn has a one-hour time limit. `wait_seconds` only controls how long the MCP call stays open, from zero to 30 seconds.
+
+### Steer a running worker
+
+Start with `wait_seconds` set to zero to get a run ID immediately. Send a correction with `message` while the worker is running. The same call works for every provider.
+
+```json
+{
+  "run_id": "94ee63468b454250936ef19e6b23cef1",
+  "message_id": "narrow-review-1",
+  "text": "Focus on the migration only. Skip the rest of the review."
+}
+```
+
+Replace the example ID with the one from `run`. The initial receipt says `queued` during startup or `steering` while the worker is active. Call `wait` from the receipt's cursor. A `delivered` event identifies the message by ID. Keep waiting for the answer.
+
+The provider can finish a tool call before applying a correction. Steering cannot undo work already performed. If completion wins the race, Claudex continues the saved session and labels the follow-up as a new turn.
 
 ### Handle replies
 

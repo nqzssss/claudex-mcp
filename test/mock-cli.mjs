@@ -38,8 +38,10 @@ if (args[0]==='auth') {
       note('turn');
       const text = m.message.content;
       if (args.includes('--resume') && args[args.indexOf('--resume')+1] !== session) process.exit(2);
-      emit({type:'system',subtype:'init',model:'claude-opus-5-6',session_id:session});
+      // Simulate a provider returning init and the terminal answer together.
+      // Messages that arrived before startup must still resume exactly once.
       if (text==='delay') await sleep(600);
+      emit({type:'system',subtype:'init',model:'claude-opus-5-6',session_id:session});
       if (text==='hang') await sleep(30000);
       if (text==='malformed') emit({type:'result',subtype:'success',result:'plain text'});
       else emit({type:'result',subtype:'success',structured_output:

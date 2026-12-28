@@ -20,6 +20,12 @@ node scripts/check-live.mjs claude/haiku/low codex/gpt-6-luna/low agy/helium/low
 
 If you restrict `roots`, set `CLAUDEX_TEST_DIR` to an existing allowed directory for the temporary workspace. The script creates its own subdirectory.
 
+To verify live steering, run this separate opt-in check. It generates a new answer only after each provider has confirmed its model, then checks the delivery event, the single turn number and the corrected final text.
+
+```sh
+node scripts/check-steering.mjs claude/haiku/low codex/gpt-6-luna/low agy/helium/low
+```
+
 For an independent check of the actual chat host, start a new session in an empty trusted directory. Use a unique value for each host and worker pair.
 
 > Use the Claudex run tool with the current absolute working directory, target agy/helium/low and read access. Ask the worker to reply with exactly CHECK-7631. Call wait if necessary. Return the worker’s exact reply. If you cannot call the MCP, report the error.
@@ -36,7 +42,7 @@ Live checks on macOS with Node.js 26.4.0, Claude Code 2.1.358, Codex CLI 0.180.0
 | Codex CLI | Passed | Passed | Passed |
 | Antigravity CLI | Passed | Passed | Passed |
 
-All three workers passed the question, reconnect, follow-up, file read, workspace edit and cancellation checks. Claude and Codex also delivered progress through the restricted worker tool. Codex accepted a correction during an active turn. Antigravity exchanges messages at turn boundaries.
+All three workers passed the question, reconnect, follow-up, file read, workspace edit and cancellation checks. Claude and Codex also delivered progress through the restricted worker tool. All three accepted a correction during an active run and returned only the corrected answer in turn one.
 
 These observations apply to the CLI hosts and versions above. Desktop chat interfaces, Windows, Linux, every subscription tier and every catalog entry have not been independently verified. Host permissions can require interactive approval. A server that appears connected with no tools may need a host restart after an update.
 
@@ -44,5 +50,5 @@ These observations apply to the CLI hosts and versions above. Desktop chat inter
 
 - [Claude Code CLI](https://code.claude.com/docs/en/cli-reference) and [subscription usage](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan). Model discovery uses a version-sensitive initialization response. A percentage can be missing from a rate-limit event.
 - [Codex App Server](https://learn.chatgpt.com/docs/app-server). Check account reads, model pagination, thread resume, turn steering and sandbox confirmation.
-- [Antigravity headless mode](https://antigravity.google/docs/cli/headless/), [permission rules](https://antigravity.google/docs/permissions/?tab=cli) and [model quotas](https://antigravity.google/docs/cli/commands/usage/). The model listing is tab-delimited in the tested version. Quota groups may contain disabled windows.
+- [Antigravity ACP](https://antigravity.google/docs/ide/extensions/acp/), [permission rules](https://antigravity.google/docs/permissions/?tab=cli) and [model quotas](https://antigravity.google/docs/cli/commands/usage/). The model listing is tab-delimited in the tested version. Quota groups may contain disabled windows.
 - [MCP tools](https://modelcontextprotocol.io/specification/2026-07-28/server/tools) and [versioning](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning). The host decides how replies appear to the user.
