@@ -15,6 +15,47 @@ Your coding harness
 
 These are example routes. Available models and effort levels depend on your account and CLI versions.
 
+## Let your coding agent set it up
+
+Paste this into an agent that can run local commands. It sets up every installed, supported CLI and checks existing subscription sign-ins without sending a task to a model.
+
+```text
+Set up Claudex MCP from https://github.com/nqzssss/claudex-mcp on this machine.
+Reuse an existing checkout of that repo or clone it into a stable location.
+Read its README and SECURITY.md. Check for Node.js 22+ and find every installed
+Claude Code (claude), Codex (codex) and Antigravity (agy) CLI. Use my existing
+subscription logins. Never copy credentials, add API keys or change billing.
+
+For each installed CLI, inspect its current MCP registration and use the README
+commands to register claudex at user scope over stdio with absolute paths to
+Node and bin/claudex-mcp.mjs. Skip an identical entry. Preserve unrelated
+settings and ask before replacing a conflicting entry. Keep my provider pins,
+disabled providers, workspace limits and permissions. If a host cannot find
+a CLI on PATH, set only its executable path in my Claudex providers.json.
+
+Verify each registration. Connect to the server, list its six tools and call
+refresh with scope "all", then status. If the current chat has not reloaded
+the tools yet, use the local check below. Do not start a worker or use a
+model prompt for verification. Report each host and subscription separately,
+with model counts, any missing sign-ins and which hosts need a restart.
+Mark unknown quota values as unknown. Leave working providers usable even
+if another is missing or signed out.
+```
+
+From the checkout, this check uses the same stdio protocol as the host. It checks the server independently of host registration.
+
+```sh
+node --input-type=module -e '
+  import { connect } from "./test/client.mjs";
+  const client = await connect();
+  try {
+    console.log((await client.rpc("tools/list", {})).tools.map(t => t.name));
+    await client.tool("refresh", { scope: "all" });
+    console.log((await client.call("status")).content[0].text);
+  } finally { await client.close(); }
+'
+```
+
 ## Get started
 
 Use Node.js 22 or newer and at least one signed-in provider CLI on your PATH. Start the provider normally to sign in with its subscription. For Codex use ChatGPT sign-in. You can install the others later.
