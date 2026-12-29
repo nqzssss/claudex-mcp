@@ -2,6 +2,20 @@
   "harnesses": {
     "dsh": { "models": ["deepseek-flash", "deepseek-v4-pro"] },
     "opencode": {},
+    "acp-demo": {
+      "enabled": false,
+      "protocol": "acp",
+      "read_args": ["acp", "--read-only"]
+    },
+    "jsonl-demo": {
+      "enabled": false,
+      "protocol": "jsonl",
+      "read_args": ["run", "--json", "--read-only"],
+      "final_event": "result",
+      "response_field": "answer.text",
+      "session_field": "session.id",
+      "resume_args": ["--resume", "{session}"]
+    },
     "review": { "enabled": false, "read_args": ["--read-only"] }
   }
 }

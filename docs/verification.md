@@ -10,7 +10,9 @@ node --test test/smoke.test.mjs
 
 The checks cover both MCP handshakes, account-only status, catalog selection, workspace restrictions, concurrent retries, queue order, questions and replies, disconnects, cancellation, stale quota data and malformed responses. They also cover killed workers and servers, leftover provider processes and corrections that arrive too late, the update command, refused actions, settings mistakes and what the debug log leaves out.
 
-Simulated DSH, OpenCode and plain-text workers check registration changes, access arguments, session continuity, incomplete replies and cancellation. To verify a local registration without spending allowance, call `refresh` with its provider name. This checks the executable and configured choices only.
+Simulated DSH, OpenCode and plain-text workers check registration changes, access arguments, session continuity, incomplete replies and cancellation. The suite also runs the ACP and JSONL entries from the [example registry](../examples/harnesses.json) against an offline CLI. It checks permission refusals, session replay, model selection, streaming progress, malformed frames and cancellation.
+
+To check a local registration without starting the harness, call `status` with `{"provider":"your-cli","offline":true,"include_models":true}`. A model `refresh` can invoke a configured `models_command`.
 
 ## With your own subscriptions
 

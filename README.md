@@ -7,7 +7,8 @@ Ask Claude Code to send a review to Codex CLI, or have Google Antigravity ask Cl
 ![Example in Claude Code. Codex starts a review of auth.ts, receives a correction to focus on expired tokens and reports a boundary bug in the same run.](docs/steering.gif)
 
 - **Steer Claude Code, Codex and Antigravity live.** Send a correction or answer a worker’s question. If the turn has already ended, your message continues the same session.
-- **Use DSH or OpenCode v2 by name.** PromptSkiff detects installed CLIs automatically. Ask it to send a task to `dsh` or `opencode`. Follow-ups continue the same session after the current turn. [Add other CLIs](docs/reference.md#register-another-program) in `harnesses.json`.
+- **Use DSH or OpenCode v2 by name.** PromptSkiff detects installed CLIs automatically. Ask it to send a task to `dsh` or `opencode`. Follow-ups continue the same session after the current turn.
+- **[Add another CLI](docs/harnesses.md)** by editing `harnesses.json`. Choose ACP, JSON Lines (JSONL) or plain text. Start with the [example file](examples/harnesses.json).
 - **Check quotas without a model call or new chat.** Codex and Antigravity report account usage directly. Claude shows its last reported value or `unknown`.
 - **Run locally with Node.js.** One stdio MCP server uses your signed-in CLIs. No API keys, package dependencies, build step or background service.
 

@@ -584,3 +584,130 @@ test('cancel stops a harness and rejects queued follow-ups',()=>harnessTest(asyn
   assert.equal(calls().length,1);
 }));
 });
+
+const examples=JSON.parse(fs.readFileSync(new URL('../examples/harnesses.json',import.meta.url))).harnesses;
+const protocolCLI=fileURLToPath(new URL('./protocol-cli.mjs',import.meta.url));
+function protocolTest(protocol,fn) {
+  return harnessTest(ctx=>{
+    const example=examples[protocol+'-demo'];
+    const register=(changes={})=>ctx.configure({demo:{...example,enabled:true,path:protocolCLI,...changes}});
+    register();
+    const run=(prompt,extra={})=>ctx.local.tool('run',{...task,target:'demo',prompt,...extra});
+    const trace=()=>fs.readFileSync(path.join(ctx.root,'trace'),'utf8').trim().split('\n');
+    return fn({...ctx,run,register,trace});
+  });
+}
+describe('configurable worker protocols',{concurrency:3},()=>{
+test('JSONL example reports progress before exit and queues follow-ups in the original session',()=>protocolTest('jsonl',async({local,run,trace})=>{
+  const first=await run('delay');
+  assert.equal(first.status,'running');
+  assert.equal(first.events[0].text,'reading');
+  const {run_id}=first;
+  assert.equal((await local.tool('message',{run_id,text:'more'})).delivery,'queued');
+  assert.equal((await finished(local,run_id)).text,'next: more');
+  assert.deepEqual(JSON.parse(trace()[1]).slice(-2),['--resume','session-42']);
+  const status=await local.tool('status',{run_id});
+  assert.equal(status.session_id,'session-42');
+  assert.doesNotMatch(JSON.stringify(status),/private/);
+}));
+test('JSONL questions resume and changed field mappings block further replies',()=>protocolTest('jsonl',async({run,local,register})=>{
+  const q=await run('ask');
+  assert.equal(q.status,'question');
+  await local.tool('message',{run_id:q.run_id,text:'green',reply_to:q.reply_to});
+  assert.equal((await finished(local,q.run_id)).text,'next: green');
+  register({response_field:'other'});
+  await assert.rejects(local.tool('message',{run_id:q.run_id,text:'no'}),/changed/);
+}));
+test('model commands use the registered executable, cache only IDs and keep status offline',()=>protocolTest('jsonl',async({run,local,register,trace,root})=>{
+  register({models_command:['models','--json'],model_args:['--model','{model}'],efforts:['high'],effort_args:['--effort','{effort}']});
+  const args={provider:'demo'};
+  await local.tool('status',{...args,include_models:true});
+  await local.tool('refresh',{...args,scope:'quota'});
+  assert.equal(fs.existsSync(path.join(root,'trace')),false);
+  assert.equal((await local.tool('refresh',args)).providers[0].models[0].id,'vendor/model');
+  assert.deepEqual((await local.tool('status',{...args,offline:true,include_models:true})).providers[0].models[0].efforts,['high']);
+  assert.equal((await run('ok',{target:'demo/vendor/model/high'})).text,'ok');
+  assert.deepEqual(JSON.parse(trace()[1]).slice(-4),['--model','vendor/model','--effort','high']);
+  register({models_command:['models','bad'],model_args:['--model','{model}']});
+  await assert.rejects(run('no'),/models_command/);
+  assert.equal(trace().length,3);
+}));
+test('one-shot JSONL can read one JSON request and assemble deltas on a final event',()=>protocolTest('jsonl',async({local,configure,run})=>{
+  configure({demo:{protocol:'jsonl',path:protocolCLI,args:['request'],prompt_field:'prompt'}});
+  const r=await run('a\nb 😃');
+  assert.equal(r.text,'hello a\nb 😃');
+  await assert.rejects(local.tool('message',{run_id:r.run_id,text:'next'}),/one turn/);
+  await assert.rejects(run('no',{access:'workspace'}),/does not support/);
+}));
+test('JSONL rejects unsafe session IDs, errors, bad frames and incomplete or duplicate answers',()=>protocolTest('jsonl',async({run})=>{
+  for (const prompt of ['unsafe','missing','malformed','error','partial','twice','exit']) {
+    await assert.rejects(run(prompt),e=>/JSONL/.test(e.message) && !e.message.includes('private'));
+  }
+}));
+test('ACP example learns models without a separate probe and resumes without replay',()=>protocolTest('acp',async({run,local,trace})=>{
+  const r=await run('first');
+  assert.equal(r.text,'answer: first');
+  assert.equal(r.confirmed_model,'vendor/model');
+  assert.equal(r.resumable,true);
+  const info=(await local.tool('refresh',{provider:'demo'})).providers[0];
+  assert.deepEqual(info.models.map(m=>m.id),['default','vendor/model','alternate']);
+  assert.deepEqual(trace().slice(1),['initialize','session/new','session/prompt','session/close']);
+  await local.tool('message',{run_id:r.run_id,text:'second'});
+  assert.equal((await finished(local,r.run_id)).text,'next: second');
+  assert.ok(trace().includes('session/resume'));
+}));
+test('ACP load ignores replay and uses the selected mode, model and effort',()=>protocolTest('acp',async({local,run,register,trace})=>{
+  register({workspace_args:['acp','load'],workspace_mode:'edit',models:['alternate'],efforts:['high']});
+  const r=await run('progress',{access:'workspace',target:'demo/alternate/high'});
+  assert.equal(r.events[0].text,'Reading a file');
+  const {run_id}=r;
+  await local.tool('message',{run_id,text:'again'});
+  const result=await finished(local,run_id);
+  assert.equal(result.text,'next: again');
+  assert.equal(result.confirmed_model,'alternate');
+  assert.equal(result.confirmed_effort,'high');
+  assert.ok(trace().includes('session/load'));
+  for (const value of ['mode=edit','model=alternate','thought_level=high']) {
+    assert.equal(trace().filter(t=>t===value).length,2);
+  }
+  assert.doesNotMatch(JSON.stringify(await local.tool('status',{run_id})),/other-session|private|working|replayed/);
+}));
+test('ACP uses legacy selectors, refuses extra permissions and exposes single-turn agents',()=>protocolTest('acp',async({run,register,trace,local})=>{
+  register({read_args:['acp','single','legacy'],read_mode:'edit',models:['alternate']});
+  const {run_id}=await run('deny');
+  const r=await local.tool('status',{run_id});
+  assert.equal(r.text,'denied');
+  assert.equal(r.resumable,false);
+  assert.deepEqual(trace().slice(3,5),['session/set_mode','session/set_model']);
+  await assert.rejects(local.tool('message',{run_id,text:'next'}),/one turn/);
+}));
+test('ACP rejects unsupported versions, modes and failed turns without leaking stderr',()=>protocolTest('acp',async({run,register,trace})=>{
+  register({read_args:['acp','bad']});
+  await assert.rejects(run('no'),/version/);
+  register({read_mode:'absent'});
+  await assert.rejects(run('no'),/Unavailable/);
+  register({read_args:['acp','reset'],read_mode:'plan',models:['alternate']});
+  await assert.rejects(run('no'),/requested mode/);
+  assert.ok(!trace().includes('session/prompt'));
+  register();
+  for (const prompt of ['partial','malformed','crash']) {
+    await assert.rejects(run(prompt),e=>/ACP|JSONL/.test(e.message) && !e.message.includes('private'));
+  }
+}));
+for (const protocol of ['acp','jsonl']) test(protocol+' cancels an active process',()=>protocolTest(protocol,async({run,local,seen,trace})=>{
+  const {run_id}=await run('hang',{wait_seconds:0});
+  await seen('trace',protocol==='acp'?'session/prompt':JSON.stringify(examples['jsonl-demo'].read_args));
+  await local.tool('cancel',{run_id});
+  assert.equal((await finished(local,run_id)).status,'cancelled');
+  if (protocol==='acp') assert.ok(trace().includes('session/cancel'));
+}));
+test('invalid protocol settings fail before launching a CLI',()=>protocolTest('jsonl',async({run,register,root})=>{
+  for (const changes of [{protocol:'custom'},{resume_args:['--resume']},{prompt_field:'a.b'},
+    {final_event:'error'},{response_field:42},{models_command:'models'},{command:'node --eval'},
+    {protocol:'acp',read_mode:42},{read_args:['{session}']},{api_key:'private'}]) {
+    register(changes);
+    await assert.rejects(run('no'),/harnesses.json/);
+  }
+  assert.equal(fs.existsSync(path.join(root,'trace')),false);
+}));
+});

@@ -29,7 +29,9 @@ Example arguments for `run`:
 | Codex | `web_search` as `disabled`, `cached` or `live` | `turn/steer` |
 | Antigravity | `timeout_seconds` from 1 to 3600 | ACP `session/prompt` |
 | DSH and OpenCode v2 | None | Queued for the next turn in the same session |
-| Other registered programs | None | One turn only |
+| [ACP](harnesses.md#acp) | None | Queued if the agent advertises resume or load |
+| [JSONL](harnesses.md#jsonl) | None | Queued if `resume_args` is set |
+| Plain text | None | One turn only |
 
 Antigravity workers can read files by name but cannot list or search folders. Put the file paths they need in the prompt.
 
@@ -127,26 +129,11 @@ To check discovery, call `refresh` with `{"provider":"dsh"}` or `{"provider":"op
 
 - **[DSH](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/bundle/headless/README.md)** uses the headless profile. A [per-run overlay](../lib/dsh-login.yml) enables DSH's own saved sign-in and selects `deepseek-account`. Sign in to DeepSeek in DSH under the same `DSH_HOME`. The default model is `deepseek-flash`. To offer more, set `"models": ["deepseek-flash", "deepseek-v4-pro"]` in the entry. Availability depends on your account.
 - **[OpenCode v2](https://opencode.ai/docs/cli/commands/#run)** uses standalone mode with its configured default model. To pin choices, set `"models": ["provider/model"]` with real IDs from your OpenCode setup and use `opencode/provider/model` as the target. Check the account and billing for each provider. [Plan and Build](https://opencode.ai/docs/agents/) follow OpenCode's own permissions.
-- **Other programs** must read the task from stdin, write the answer to stdout, and exit zero on success. Use a trusted wrapper if the harness only exposes an SDK or needs its own output parser. A GUI alone cannot accept a task this way.
+- **Other programs** can use ACP over stdio, newline-delimited JSON events, or plain text. A GUI alone needs an unattended interface or a trusted wrapper.
 
 ### Register another program
 
-Use the CLI name as the entry name. This example assumes a command called `review` is on PATH.
-
-```json
-{
-  "harnesses": {
-    "review": {
-      "read_args": ["--read-only", "--model", "{model}"],
-      "models": ["small", "large"]
-    }
-  }
-}
-```
-
-Replace the example flags with your program's actual options. An entry needs `read_args` or `workspace_args` for each access mode it supports. Use `[]` only if the program already enforces that mode by default. If you list models, include the literal argument `{model}` in each array. Otherwise omit both the placeholder and `models`. Each argument stays separate. PromptSkiff never expands shell syntax or passes prompt text as a flag. Keep login details in your harness. See [worker access](../SECURITY.md#worker-access).
-
-Only set `path` if automatic discovery fails or you want to pin an installation. It takes an absolute executable or Node.js entry point (`.js`, `.mjs`, `.cjs`). Set `"enabled": false` to disable an entry.
+Follow [Add a CLI worker](harnesses.md) to choose a protocol and map your CLI's arguments and output. The [example registry](../examples/harnesses.json) contains disabled examples for all three formats. Edits take effect on the next call. Use a new run after changing the command or protocol.
 
 ## Debugging
 

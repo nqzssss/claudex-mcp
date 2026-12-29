@@ -11,7 +11,7 @@ PromptSkiff is a local, single-user stdio MCP server. Only connect trusted hosts
 | Antigravity | Sandboxed ACP with a temporary CLI profile denying file writes, commands, MCP and opening web pages. Its built-in web search cannot be denied. | Enables workspace edits. The other denials stay. |
 | DeepSeek Harness | Headless `read-only` preset. Requests needing approval are rejected. | `workspace-write` with the same approval policy. |
 | OpenCode v2 | The [Plan agent](https://opencode.ai/docs/agents/) can write plan files. Shell commands and plugins depend on the user's permission rules. | Build agent under the user's rules. |
-| Custom program | Only available if `read_args` is configured. The program must enforce read access. | Requires `workspace_args` and trusts the program to restrict edits. |
+| Custom program | The CLI must enforce read access with its own defaults, flags or ACP mode. | Requires explicit `workspace_args` or an ACP `workspace_mode`. The program enforces the boundary. |
 
 Antigravity workers use a temporary settings directory under `~/.gemini/antigravity-cli`. They preserve existing ask and deny rules, decline additional ACP permissions and remove the temporary directory on shutdown. The normal provider conversation store remains available for resume.
 
@@ -24,6 +24,10 @@ The code accepts typed flags and uses argument arrays. Keep `providers.json`, `h
 PromptSkiff automatically recognizes the `dsh` and `opencode` commands. Only keep trusted executables in the [search locations](docs/reference.md#harness-workers). To prevent delegation to an installed CLI, set its entry to `{"enabled":false}` in `harnesses.json`. Additional programs require explicit registration.
 
 Review the harness's permission rules, including project plugins and MCP tools, before using it. PromptSkiff sends prompts through stdin and supplies no automatic approval flag. It can check the selected command, access arguments and session ID on resume. It cannot verify the account, permissions or billing behind a harness's own settings. Never put credentials in the registration or its arguments.
+
+The [generic ACP client](docs/harnesses.md#acp) declines permission requests, supplies no MCP servers and provides no client filesystem or terminal operations. The agent can still use its own built-in tools. Check its default mode before enabling it. For JSONL, map only public progress and answer fields. Progress and replies appear in the run journal, and debug logs can contain raw events.
+
+An optional `models_command` runs the registered executable with the configured arguments during model refresh or first use. Choose a metadata-only command that requires no prompt. Keep secrets in the harness's own login. Only use registrations you trust.
 
 ## Accounts and data
 
