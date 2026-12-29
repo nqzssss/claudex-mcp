@@ -1,4 +1,4 @@
-# Verifying PromptSkiff
+# Verifying Claudex Subagents
 
 ## Offline
 
@@ -34,7 +34,7 @@ node scripts/check-steering.mjs claude/haiku/low codex/gpt-6-luna/low agy/helium
 
 For an independent check of the actual chat host, start a new session in an empty trusted directory. Use a unique value for each host and worker pair.
 
-> Use the PromptSkiff run tool with the current absolute working directory, target agy/helium/low and read access. Ask the worker to reply with exactly CHECK-7631. Call wait if necessary. Return the worker’s exact reply. If you cannot call the MCP, report the error.
+> Use the Claudex Subagents run tool with the current absolute working directory, target agy/helium/low and read access. Ask the worker to reply with exactly CHECK-7631. Call wait if necessary. Return the worker’s exact reply. If you cannot call the MCP, report the error.
 
 Confirm that a new run actually exists with `status` and the run ID. Match its confirmed model, final text and the visible host reply. An echoed string alone cannot prove delegation.
 

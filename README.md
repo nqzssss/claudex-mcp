@@ -1,90 +1,91 @@
-# PromptSkiff MCP
+# Claudex Subagents
 
-**Let your coding agents work together using the subscriptions you already pay for.**
+Ask Claude Code to send a review to Codex, then narrow the review while it runs. The answer comes back in the same chat. Claudex Subagents is a local MCP server that connects your coding agents through the CLIs and subscriptions you already use.
 
-Ask Claude Code to send a review to Codex CLI, or have Google Antigravity ask Claude for a second opinion. Pick a model and effort, redirect the worker while it runs, and get the answer back in the same chat.
+![Claude Code sends a review to Codex. You narrow the task to expired tokens, and Codex finds a boundary bug in the same run.](docs/steering.gif)
 
-![Example in Claude Code. Codex starts a review of auth.ts, receives a correction to focus on expired tokens and reports a boundary bug in the same run.](docs/steering.gif)
+- **Steer a running task.** Send corrections to Claude Code, Codex CLI or Google Antigravity. Answer questions and continue the conversation after a turn finishes.
+- **Use DSH or OpenCode v2 by name.** Installed CLIs are detected automatically. Follow-ups queue for the next turn.
+- **[Add a worker](docs/harnesses.md)** in `harnesses.json`. Register another CLI or [connect by IP and port](docs/harnesses.md#connect-by-ip-and-port) to an OpenAI-compatible HTTP server, ACP, JSONL or plain TCP worker.
+- **Check quotas without a model call.** Codex and Antigravity report account usage. Claude shows its last reported value or `unknown`.
 
-- **Steer Claude Code, Codex and Antigravity live.** Send a correction or answer a worker’s question. If the turn has already ended, your message continues the same session.
-- **Use DSH or OpenCode v2 by name.** PromptSkiff detects installed CLIs automatically. Ask it to send a task to `dsh` or `opencode`. Follow-ups continue the same session after the current turn.
-- **[Add another CLI](docs/harnesses.md)** by editing `harnesses.json`. Choose ACP, JSON Lines (JSONL) or plain text. Start with the [example file](examples/harnesses.json).
-- **[Connect by IP and port](docs/harnesses.md#connect-by-ip-and-port)** with `"address": "127.0.0.1:1234"` for an OpenAI-compatible server. JSONL, ACP and plain text workers can also use TCP. Use a trusted connection.
-- **Check quotas without a model call or new chat.** Codex and Antigravity report account usage directly. Claude shows its last reported value or `unknown`.
-- **Run locally with Node.js.** One stdio MCP server uses your signed-in CLIs. No API keys, package dependencies, build step or background service.
-
-[All nine host and worker combinations passed on macOS](docs/verification.md#observed-compatibility), including delegation in both directions. Other MCP hosts can connect over stdio.
+Already installed? [Update in place](#update-an-existing-installation) to keep your registrations and history.
 
 ## Let your agent set it up
 
-Paste this into your coding agent:
+Paste this into your coding agent.
 
 ```text
-Set up https://github.com/nqzssss/promptskiff-mcp for every supported CLI installed here.
-Check for existing PromptSkiff or Claudex registrations first. Reuse an existing checkout
-or clone to a permanent folder. Follow "Manual setup" in the README. Avoid duplicate
-entries and ask before replacing one. Check status and tell me what needs login or restart.
+Set up https://github.com/nqzssss/claudex-subagents in my installed MCP hosts.
+Check existing registrations and their launcher paths first. Reuse an existing
+checkout and its settings. Otherwise clone into a permanent folder and follow
+“Manual setup” in the README. Avoid duplicate registrations and ask before
+replacing one. Check status and tell me which apps need a login or restart.
 ```
-
-Already using Claudex? Keep your existing registration and checkout. Run `node bin/claudex-mcp.mjs --update` there and restart your apps. The old launcher, `~/.claudex` settings and run history still work. Use `claudex` when referring to the old registration by name.
 
 ## Manual setup
 
-**1. Check the requirements.** You need Node.js 22 or newer and a signed-in CLI or a [worker server](docs/harnesses.md#connect-by-ip-and-port). For [DeepSeek Harness or OpenCode v2](docs/reference.md#harness-workers), install the CLI and sign in. No PromptSkiff worker configuration is needed. For the three live-steering CLIs, check the sign-in below.
+### 1. Check requirements
 
-| CLI | Command | Check the sign-in | Tested version |
-| --- | --- | --- | --- |
-| Claude Code | `claude` | `claude auth status` | 2.1.358 |
-| Codex | `codex` | `codex login status` (must say ChatGPT) | 0.180.0 |
-| Antigravity | `agy` | `agy models` | 1.6.4 |
+Install Git and Node.js 22 or newer. You need one MCP host and at least one signed-in worker CLI or [worker server](docs/harnesses.md#connect-by-ip-and-port). The MCP server runs over stdio with no package installation, build step or API key configuration.
 
-An older CLI may lack options that PromptSkiff needs, so update it if a run reports an unknown option.
+| Worker | Check sign-in | Tested CLI version |
+| --- | --- | --- |
+| Claude Code | `claude auth status` | 2.1.358 |
+| Codex CLI | `codex login status` should report ChatGPT | 0.180.0 |
+| Google Antigravity | `agy models` | 1.6.4 |
 
-**2. Clone the repo** to a folder that will stay there.
+For [DeepSeek Harness or OpenCode v2](docs/reference.md#harness-workers), install the CLI and sign in through it. If a run reports an unknown option, check the CLI version.
 
-```sh
-git clone https://github.com/nqzssss/promptskiff-mcp.git
-cd promptskiff-mcp
-```
+### 2. Clone the repository
 
-**3. Register it** in each app you want to delegate *from*. Run these in the cloned folder:
+Choose a permanent location. Your hosts will use the absolute path to this checkout.
 
 ```sh
-claude mcp add --scope user promptskiff -- "$(command -v node)" "$PWD/bin/promptskiff-mcp.mjs"
-codex mcp add promptskiff -- "$(command -v node)" "$PWD/bin/promptskiff-mcp.mjs"
-agy mcp add promptskiff "$(command -v node)" "$PWD/bin/promptskiff-mcp.mjs"
+git clone https://github.com/nqzssss/claudex-subagents.git
+cd claudex-subagents
 ```
 
-For any other MCP host, add this to its configuration with your own absolute paths:
+### 3. Register the server
+
+Register it in each app you want to delegate **from**. On macOS or Linux, run the matching commands from the cloned folder.
+
+```sh
+claude mcp add --scope user claudex-subagents -- "$(command -v node)" "$PWD/bin/claudex-subagents.mjs"
+codex mcp add claudex-subagents -- "$(command -v node)" "$PWD/bin/claudex-subagents.mjs"
+agy mcp add claudex-subagents "$(command -v node)" "$PWD/bin/claudex-subagents.mjs"
+```
+
+For hosts that use `mcpServers`, merge this entry into your configuration. Replace both paths with absolute paths on your machine. Run `node -p "process.execPath"` to find Node.js.
 
 ```json
 {
   "mcpServers": {
-    "promptskiff": {
+    "claudex-subagents": {
       "command": "/absolute/path/to/node",
-      "args": ["/absolute/path/to/promptskiff-mcp/bin/promptskiff-mcp.mjs"]
+      "args": ["/absolute/path/to/claudex-subagents/bin/claudex-subagents.mjs"]
     }
   }
 }
 ```
 
-**4. Restart the app** and ask: *"Use PromptSkiff status to show my providers and quotas."* This does not use a model.
+### 4. Restart the host and verify
 
-If the server stops connecting after a Node.js upgrade, the path to Node has probably changed, which is common with nvm. Remove the entry and register it again.
+> Use Claudex Subagents to show my providers and quotas with `status`.
+
+This checks account metadata without calling a model. If the connection breaks after a Node.js upgrade, verify the path to Node in the registration.
 
 ## Use it
 
-Ask in plain language:
-
-> Use PromptSkiff to have Claude Opus at high effort review the current diff. Wait for it and show me the answer verbatim.
-
-> Refresh PromptSkiff and list the models I can use.
+> Use Claudex Subagents to have Claude Opus at high effort review the current diff. Wait for it and show me the answer verbatim.
 
 > Tell that worker to skip the tests and focus on the migration.
 
-Name PromptSkiff or the model you want. Asking for just "a subagent" still uses the subagents built into your app.
+> Refresh the Claudex Subagents model list and show me the available targets.
 
-Use `dsh` or `opencode` for the default model. Claude Code, Codex and Antigravity use `provider/model/effort`, for example `claude/opus/high`, `codex/gpt-6-luna/low` or `agy/helium/low`. The effort is optional unless a model exists only as separate effort variants.
+Name Claudex Subagents or the worker you want. Asking for just “a subagent” uses your app’s built-in subagents.
+
+Use `dsh` or `opencode` for the default model. Claude Code, Codex and Antigravity use `provider/model[/effort]`, for example `claude/opus/high`, `codex/gpt-6-luna/low` or `agy/helium/low`. Some models require an explicit effort.
 
 | Tool | What it does |
 | --- | --- |
@@ -95,33 +96,43 @@ Use `dsh` or `opencode` for the default model. Claude Code, Codex and Antigravit
 | `refresh` | Updates the model list and quotas |
 | `cancel` | Stops a run |
 
-Runs continue if the host disconnects, and `status` can fetch the result later. See the [reference](docs/reference.md) for arguments, flags and the message flow.
+Runs continue if the host disconnects. Use `status` with the run ID to retrieve the answer later. See the [tool reference](docs/reference.md) for arguments, flags and message handling.
 
-## Good to know
+## Settings and permissions
 
-- **Workers request read access by default.** Ask for `workspace` access to allow edits. Each harness enforces its own permissions. Workers run as your user and send project content to their provider, so read [Security and privacy](SECURITY.md) first.
-- **Check the selected account.** Registered harnesses control billing and can use paid models. Checking their registration launches no model.
-- **Antigravity workers can read files but not list or search folders.** Name the files they need, or use Claude Code or Codex to explore a project.
-- **Quota notices** appear at 50% and 25% remaining. Claude Code does not always report a percentage, and PromptSkiff then shows it as unknown.
-- **Settings** are in `~/.claudex/providers.json`: allowed folders, model aliases, CLI paths and notice levels. See [configuration](docs/reference.md#configuration).
-- **If something goes wrong,** ask for the PromptSkiff `status` of that run. It returns the error, the provider's session ID and the run folder. See [debugging](docs/reference.md#debugging).
-- **Tested on macOS** with the three CLIs as hosts and as workers. On Windows and Linux only the automated tests with simulated CLIs have run. Real CLIs there, and desktop apps, are [not verified yet](docs/verification.md#observed-compatibility).
+- **Access defaults to read.** Request `workspace` for edits. Each harness enforces its own permissions and can send project content to its provider. Review [security and privacy](SECURITY.md) before enabling workers. Use IP workers only over trusted connections.
+- **Accounts and quotas.** A harness can use paid models under its own billing settings. Quota notices appear at 50% and 25% remaining when the provider reports percentages.
+- **Antigravity** can read files by name but cannot list or search folders. Give it the paths it needs.
+- **Configuration** lives in `~/.claudex` by default. Set `CLAUDEX_HOME` to choose another folder. Use [`providers.json`](docs/reference.md#configuration) for allowed folders, aliases, CLI paths and notices. Use [`harnesses.json`](examples/harnesses.json) for additional workers.
+- **Troubleshooting.** Ask for `status` with the run ID to see the error, session ID and run folder. See [debugging](docs/reference.md#debugging) and [tested host and worker combinations](docs/verification.md#observed-compatibility).
 
-## Update or remove
+## Update an existing installation
 
-Run this in the cloned folder, then restart your apps. It keeps your settings and stops if you have changed the code. The [changelog](CHANGELOG.md) lists what is new.
+Keep the existing folder, registration name and settings. If your checkout still points at the previous official GitHub repository, update its remote first. Keep your own remote if you use a fork.
 
 ```sh
-node bin/promptskiff-mcp.mjs --update
+git remote set-url origin https://github.com/nqzssss/claudex-subagents.git
 ```
 
-To remove it, unregister it, then delete the cloned folder. Settings and stored runs are in `~/.claudex`.
+If `bin/claudex-subagents.mjs` is missing, run `git pull --ff-only` once from a clean checkout on `main`, then restart your hosts. [Previous launchers](CHANGELOG.md#unreleased) still work. For subsequent updates, run this from the checkout.
 
 ```sh
-claude mcp remove --scope user promptskiff
-codex mcp remove promptskiff
-agy mcp remove promptskiff
+node bin/claudex-subagents.mjs --update
 ```
+
+The updater preserves settings and stored runs. It stops if tracked files have local changes. Restart your hosts after updating.
+
+## Remove
+
+Run the matching commands for the hosts you registered. If you kept an older registration name, use that name instead.
+
+```sh
+claude mcp remove --scope user claudex-subagents
+codex mcp remove claudex-subagents
+agy mcp remove claudex-subagents
+```
+
+You can then delete the cloned folder. Settings and saved runs remain in `~/.claudex` or your custom `CLAUDEX_HOME`.
 
 ## License
 

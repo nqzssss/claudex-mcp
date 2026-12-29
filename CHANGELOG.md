@@ -4,13 +4,13 @@ Restart your apps after every update.
 
 ## Unreleased
 
+- The project is now **Claudex Subagents**. New installations use `bin/claudex-subagents.mjs`. The earlier `bin/claudex-mcp.mjs` and `bin/promptskiff-mcp.mjs` launchers still work. [Update an existing checkout](README.md#update-an-existing-installation) to keep your registrations, settings and history.
+
 - [Connect a worker by IP and port](docs/harnesses.md#connect-by-ip-and-port). Set `address` in `harnesses.json` for an OpenAI-compatible HTTP server, or choose JSONL, ACP or plain text over TCP. Use a trusted network because these connections send plaintext.
 
 - [Add ACP and JSONL workers in `harnesses.json`](docs/harnesses.md). The [example file](examples/harnesses.json) shows how to launch a CLI, read its answers and continue a session. Compatible workers can report progress, list models and select reasoning effort. Existing plain-text entries still work.
 
 - Use installed DSH and OpenCode v2 workers by name with the existing tools and the harness's own login. Follow-ups resume the same session after each turn. The optional `harnesses.json` configures model choices, disables workers and registers other CLIs.
-
-- Claudex MCP is now PromptSkiff MCP. Existing registrations, settings and run history still work. New installations use `bin/promptskiff-mcp.mjs`.
 
 ## 1.1.0
 

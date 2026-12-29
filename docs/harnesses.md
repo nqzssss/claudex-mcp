@@ -22,9 +22,9 @@ For an OpenAI-compatible model server, paste its address into `harnesses.json` n
 
 **Use a trusted connection.** These connections send plaintext. Use loopback or a protected network. Acceptable addresses include `127.0.0.1:1234`, `localhost:1234` (IPv4) and `[::1]:1234`. Leave out the scheme, path and credentials. Only register a server you control or trust.
 
-1. Ask your host to “Refresh PromptSkiff models for local.” This checks `GET /v1/models`. If the server has no model list, add `"models": ["your-model-id"]` alongside `address` to skip discovery.
-2. Try “Use PromptSkiff target local to reply with READY.” A bare target uses the first model. To choose another, use `local/your-model-id`. The first run also discovers models if needed.
-3. Use `message` on the same run to follow up. PromptSkiff saves the prompts with the answers in private turn files and sends that conversation again on each turn. Start a new run after changing the address or registration.
+1. Ask your host to “Refresh Claudex Subagents models for local.” This checks `GET /v1/models`. If the server has no model list, add `"models": ["your-model-id"]` alongside `address` to skip discovery.
+2. Try “Use Claudex Subagents target local to reply with READY.” A bare target uses the first model. To choose another, use `local/your-model-id`. The first run also discovers models if needed.
+3. Use `message` on the same run to follow up. Claudex Subagents saves the prompts with the answers in private turn files and sends that conversation again on each turn. Start a new run after changing the address or registration.
 
 The default `openai` protocol sends text to `POST /v1/chat/completions` over HTTP. It sends no workspace files or working directory. When the response identifies the backend, `confirmed_model` and `reported_provider` show its model and provider. The target stays the name you registered.
 
@@ -43,21 +43,21 @@ If your server speaks a raw TCP protocol, specify it explicitly. Use only the en
 ```
 
 - **JSONL** sends one line like `{"prompt":"hello"}` and reads [JSONL events](#jsonl) until a final answer or question. Each turn opens a fresh connection. Choose `prompt_field` to rename the input. Setting `models` adds `model` to the request. For follow-ups, add `"resume_field": "session_id"` and have the worker return the same `session_id` each turn. Use `session_field` to read a different response field.
-- **ACP** uses [ACP v1](#acp) with one JSON-RPC message per line. Set `remote_cwd` to the absolute project directory on the agent's machine. Omit it only when the agent can use the local workspace path, which PromptSkiff then sends. The agent enforces permissions. Workspace mode requires `workspace_mode`.
+- **ACP** uses [ACP v1](#acp) with one JSON-RPC message per line. Set `remote_cwd` to the absolute project directory on the agent's machine. Omit it only when the agent can use the local workspace path, which Claudex Subagents then sends. The agent enforces permissions. Workspace mode requires `workspace_mode`.
 - **Text** sends the UTF-8 prompt, closes the write side and reads one UTF-8 reply until the server closes its side.
 
-`status` and quota checks open no connections to registered addresses. For these workers, `installed` means the entry is enabled. A successful run verifies connectivity. PromptSkiff never guesses a protocol, launches a fallback CLI or follows HTTP redirects. Cancelling closes the connection. The server controls whether computation stops.
+`status` and quota checks open no connections to registered addresses. For these workers, `installed` means the entry is enabled. A successful run verifies connectivity. Claudex Subagents never guesses a protocol, launches a fallback CLI or follows HTTP redirects. Cancelling closes the connection. The server controls whether computation stops.
 
 ## CLI quick start
 
-1. Open `harnesses.json` next to `providers.json` in `CLAUDEX_HOME` (default `~/.claudex`). PromptSkiff creates it on startup.
+1. Open `harnesses.json` next to `providers.json` in `CLAUDEX_HOME` (default `~/.claudex`). Claudex Subagents creates it on startup.
 2. Copy one entry from the [example file](../examples/harnesses.json) into the existing `harnesses` object. The demo names and flags are fictional. Rename the entry to the CLI command on PATH, use its actual flags and remove `"enabled": false`. Sign in through the CLI. Keep credentials out of this file.
-3. Check discovery without starting the CLI. Ask your host to call PromptSkiff `status` with `{"provider":"your-cli","offline":true,"include_models":true}`. Check that `installed` is true. Changes apply on the next call.
-4. Ask your host to run a small task in a trusted folder. For example, “Use PromptSkiff target your-cli in this project. Reply with exactly READY and do not edit files.” This uses your harness account and may incur charges.
+3. Check discovery without starting the CLI. Ask your host to call Claudex Subagents `status` with `{"provider":"your-cli","offline":true,"include_models":true}`. Check that `installed` is true. Changes apply on the next call.
+4. Ask your host to run a small task in a trusted folder. For example, “Use Claudex Subagents target your-cli in this project. Reply with exactly READY and do not edit files.” This uses your harness account and may incur charges.
 
 Use a short lowercase name with letters, digits, hyphens or underscores, starting with a letter. To give a CLI a different name, set `"command": "actual-cli"` inside the entry. This also lets you try another protocol for a built-in CLI under a fresh name. If discovery fails, set `path` to an absolute executable or Node.js script instead of `command`.
 
-**Check access before enabling a worker.** The CLI enforces its own permissions. `args` are common startup arguments. PromptSkiff appends `read_args` for normal runs or `workspace_args` for requests to edit files. Each array item is one argument. Workspace access requires explicit workspace arguments or an ACP workspace mode. Use `[]` only when the program already enforces that access level. See [worker access](../SECURITY.md#worker-access).
+**Check access before enabling a worker.** The CLI enforces its own permissions. `args` are common startup arguments. Claudex Subagents appends `read_args` for normal runs or `workspace_args` for requests to edit files. Each array item is one argument. Workspace access requires explicit workspace arguments or an ACP workspace mode. Use `[]` only when the program already enforces that access level. See [worker access](../SECURITY.md#worker-access).
 
 ## ACP
 
@@ -74,7 +74,7 @@ Suppose your CLI starts a stdio agent with `acp-demo acp --read-only`. This is t
 }
 ```
 
-PromptSkiff handles [ACP initialization](https://agentclientprotocol.com/protocol/v1/initialization), sends the task, collects assistant text and reports tool titles as progress. It declines permission requests. The agent must be able to operate with its own tools and login.
+Claudex Subagents handles [ACP initialization](https://agentclientprotocol.com/protocol/v1/initialization), sends the task, collects assistant text and reports tool titles as progress. It declines permission requests. The agent must be able to operate with its own tools and login.
 
 If your agent uses [session options](https://agentclientprotocol.com/protocol/v1/session-config-options), set its advertised mode IDs. This example starts the same command for both access levels and selects the mode before sending the prompt.
 
@@ -91,9 +91,9 @@ If your agent uses [session options](https://agentclientprotocol.com/protocol/v1
 }
 ```
 
-Use the bare target for the first run. If the agent offers models during session setup, PromptSkiff caches their IDs. Call `status` with `include_models` to see them. Choose a listed target on the next run. A requested mode, model or effort must be supported. ACP uses session options and falls back to legacy model and mode selectors when available.
+Use the bare target for the first run. If the agent offers models during session setup, Claudex Subagents caches their IDs. Call `status` with `include_models` to see them. Choose a listed target on the next run. A requested mode, model or effort must be supported. ACP uses session options and falls back to legacy model and mode selectors when available.
 
-Check `resumable` on the run. When true, a `message` continues the [same session](https://agentclientprotocol.com/protocol/v1/session-setup). PromptSkiff prefers resume, then load. Replayed history stays out of the new answer. An agent offering neither capability supports one turn per run.
+Check `resumable` on the run. When true, a `message` continues the [same session](https://agentclientprotocol.com/protocol/v1/session-setup). Claudex Subagents prefers resume, then load. Replayed history stays out of the new answer. An agent offering neither capability supports one turn per run.
 
 ## JSONL
 

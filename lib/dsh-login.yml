@@ -8,4 +8,4 @@
 - id: agent-default-model
   config:
     provider: deepseek-account
-    model: !!js process.env.PROMPTSKIFF_DSH_MODEL
+    model: !!js process.env.CLAUDEX_DSH_MODEL

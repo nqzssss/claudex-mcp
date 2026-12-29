@@ -7,7 +7,7 @@ let input = '';
 process.stdin.setEncoding('utf8');
 for await (const chunk of process.stdin) input += chunk;
 if (env.CLAUDEX_PARENT_TOKEN || !env.CLAUDEX_PARENT_ID || env.DEEPSEEK_API_KEY || env.OPENCODE_API_KEY) process.exit(2);
-fs.appendFileSync(path.join(env.CLAUDEX_HOME,'calls'),JSON.stringify({args,model:env.PROMPTSKIFF_DSH_MODEL,cwd:process.cwd()})+'\n');
+fs.appendFileSync(path.join(env.CLAUDEX_HOME,'calls'),JSON.stringify({args,model:env.CLAUDEX_DSH_MODEL,cwd:process.cwd()})+'\n');
 if (input === 'delay') await sleep(350);
 if (input === 'hang') await sleep(30000);
 if (input === 'fail') { console.error('private diagnostic'); process.exit(1); }

@@ -32,7 +32,8 @@ test('legacy and sessionless discovery expose the same six tools',async()=>{
   const names = ['run','wait','message','status','refresh','cancel'];
   assert.equal(client.welcome.protocolVersion,'2025-11-25');
   const {version}=JSON.parse(fs.readFileSync(new URL('../package.json',import.meta.url)));
-  assert.equal(client.welcome.serverInfo.version,version);
+  assert.deepEqual(client.welcome.serverInfo,{name:'claudex-subagents',version});
+  assert.match(client.welcome.instructions,/Claudex Subagents/);
   assert.deepEqual((await client.rpc('tools/list',{})).tools.map(t=>t.name),names);
   const _meta={'io.modelcontextprotocol/protocolVersion':'2026-07-28'};
   for (const method of ['server/discover','tools/list']) {
@@ -310,6 +311,16 @@ test('usage above the limit counts as nothing remaining',()=>{
   assert.equal(claudeLimits({rateLimitType:'five_hour',utilization:1.02})[0].remaining,0);
   assert.equal(codexLimits({rateLimits:{primary:{usedPercent:101}}})[0].remaining,0);
 });
+test('the documented launcher and both previous launchers use the same entry point',()=>{
+  const pkg=JSON.parse(fs.readFileSync(new URL('../package.json',import.meta.url)));
+  assert.equal(pkg.bin,'bin/claudex-subagents.mjs');
+  for (const file of [pkg.bin,'bin/claudex-mcp.mjs','bin/promptskiff-mcp.mjs']) {
+    const bin=fileURLToPath(new URL('../'+file,import.meta.url));
+    const r=spawnSync(process.execPath,[bin,'--help'],{input:'',encoding:'utf8'});
+    assert.equal(r.status,0,r.stderr);
+    assert.ok(r.stdout.startsWith(pkg.name+' '+pkg.version+' runs an MCP server'),file);
+  }
+});
 test('unknown options fail instead of waiting for input',()=>{
   const bin=fileURLToPath(new URL('../bin/claudex-mcp.mjs',import.meta.url));
   const cli=(option,input='')=>spawnSync(process.execPath,[bin,option],{input,env:{...process.env,...env},encoding:'utf8'});
@@ -347,7 +358,7 @@ test('the update command fast-forwards, keeps settings and protects local change
     const r=run('git',['-c','user.name=t','-c','user.email=t@example.invalid',...args],cwd);
     assert.equal(r.status,0,r.stderr);
   };
-  const update=()=>run(process.execPath,['bin/claudex-mcp.mjs','--update'],copy);
+  const update=()=>run(process.execPath,['bin/claudex-subagents.mjs','--update'],copy);
   for (const item of ['bin','lib','package.json']) fs.cpSync(path.join(repo,item),path.join(origin,item),{recursive:true});
   assert.match(run(process.execPath,['bin/claudex-mcp.mjs','--update'],origin).stderr,/not a Git checkout/);
   git(origin,'init','-q');

@@ -1,12 +1,12 @@
 {
-  "name": "promptskiff-mcp",
+  "name": "claudex-subagents",
   "version": "1.1.0",
   "description": "Delegate work between Claude Code, Codex and Google Antigravity over MCP using your subscriptions",
   "private": true,
   "type": "module",
   "license": "MIT",
-  "repository": "github:nqzssss/promptskiff-mcp",
-  "bin": "bin/promptskiff-mcp.mjs",
+  "repository": "github:nqzssss/claudex-subagents",
+  "bin": "bin/claudex-subagents.mjs",
   "engines": { "node": ">=22" },
   "scripts": { "test": "node --test test/smoke.test.mjs" }
 }
