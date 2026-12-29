@@ -9,6 +9,7 @@ Ask Claude Code to send a review to Codex CLI, or have Google Antigravity ask Cl
 - **Steer Claude Code, Codex and Antigravity live.** Send a correction or answer a worker’s question. If the turn has already ended, your message continues the same session.
 - **Use DSH or OpenCode v2 by name.** PromptSkiff detects installed CLIs automatically. Ask it to send a task to `dsh` or `opencode`. Follow-ups continue the same session after the current turn.
 - **[Add another CLI](docs/harnesses.md)** by editing `harnesses.json`. Choose ACP, JSON Lines (JSONL) or plain text. Start with the [example file](examples/harnesses.json).
+- **[Connect by IP and port](docs/harnesses.md#connect-by-ip-and-port)** with `"address": "127.0.0.1:1234"` for an OpenAI-compatible server. JSONL, ACP and plain text workers can also use TCP. Use a trusted connection.
 - **Check quotas without a model call or new chat.** Codex and Antigravity report account usage directly. Claude shows its last reported value or `unknown`.
 - **Run locally with Node.js.** One stdio MCP server uses your signed-in CLIs. No API keys, package dependencies, build step or background service.
 
@@ -29,7 +30,7 @@ Already using Claudex? Keep your existing registration and checkout. Run `node b
 
 ## Manual setup
 
-**1. Check the requirements.** You need Node.js 22 or newer and a signed-in worker. For [DeepSeek Harness or OpenCode v2](docs/reference.md#harness-workers), install the CLI and sign in. No PromptSkiff worker configuration is needed. For the three live-steering CLIs, check the sign-in below.
+**1. Check the requirements.** You need Node.js 22 or newer and a signed-in CLI or a [worker server](docs/harnesses.md#connect-by-ip-and-port). For [DeepSeek Harness or OpenCode v2](docs/reference.md#harness-workers), install the CLI and sign in. No PromptSkiff worker configuration is needed. For the three live-steering CLIs, check the sign-in below.
 
 | CLI | Command | Check the sign-in | Tested version |
 | --- | --- | --- | --- |

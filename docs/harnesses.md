@@ -1,6 +1,6 @@
-# Add a CLI worker
+# Add a worker
 
-If you use DSH or OpenCode v2, [use its name directly](reference.md#harness-workers). For another signed-in CLI, choose the first interface it supports.
+If you use DSH or OpenCode v2, [use its name directly](reference.md#harness-workers). If a server already listens on a port, [register its address](#connect-by-ip-and-port). For another signed-in CLI, choose the first interface it supports.
 
 | The CLI offers | Use | Follow-ups |
 | --- | --- | --- |
@@ -8,7 +8,47 @@ If you use DSH or OpenCode v2, [use its name directly](reference.md#harness-work
 | One JSON object per output line | [JSONL](#jsonl) | Configure the session field and resume arguments |
 | A prompt on stdin and a plain answer on stdout | [Plain text](#plain-text) | Single turn |
 
-## Quick start
+## Connect by IP and port
+
+For an OpenAI-compatible model server, paste its address into `harnesses.json` next to `providers.json` (default `~/.claudex`). If you already have entries, add just the `local` entry inside `harnesses`. No CLI, API key or restart is required for a server that accepts unauthenticated requests.
+
+```json
+{
+  "harnesses": {
+    "local": { "address": "127.0.0.1:1234" }
+  }
+}
+```
+
+**Use a trusted connection.** These connections send plaintext. Use loopback or a protected network. Acceptable addresses include `127.0.0.1:1234`, `localhost:1234` (IPv4) and `[::1]:1234`. Leave out the scheme, path and credentials. Only register a server you control or trust.
+
+1. Ask your host to “Refresh PromptSkiff models for local.” This checks `GET /v1/models`. If the server has no model list, add `"models": ["your-model-id"]` alongside `address` to skip discovery.
+2. Try “Use PromptSkiff target local to reply with READY.” A bare target uses the first model. To choose another, use `local/your-model-id`. The first run also discovers models if needed.
+3. Use `message` on the same run to follow up. PromptSkiff saves the prompts with the answers in private turn files and sends that conversation again on each turn. Start a new run after changing the address or registration.
+
+The default `openai` protocol sends text to `POST /v1/chat/completions` over HTTP. It sends no workspace files or working directory. When the response identifies the backend, `confirmed_model` and `reported_provider` show its model and provider. The target stays the name you registered.
+
+### Other TCP workers
+
+If your server speaks a raw TCP protocol, specify it explicitly. Use only the entry that matches your server.
+
+```json
+{
+  "harnesses": {
+    "stream": { "address": "127.0.0.1:9001", "protocol": "jsonl" },
+    "agent": { "address": "127.0.0.1:9002", "protocol": "acp", "remote_cwd": "/work" },
+    "plain": { "address": "127.0.0.1:9003", "protocol": "text" }
+  }
+}
+```
+
+- **JSONL** sends one line like `{"prompt":"hello"}` and reads [JSONL events](#jsonl) until a final answer or question. Each turn opens a fresh connection. Choose `prompt_field` to rename the input. Setting `models` adds `model` to the request. For follow-ups, add `"resume_field": "session_id"` and have the worker return the same `session_id` each turn. Use `session_field` to read a different response field.
+- **ACP** uses [ACP v1](#acp) with one JSON-RPC message per line. Set `remote_cwd` to the absolute project directory on the agent's machine. Omit it only when the agent can use the local workspace path, which PromptSkiff then sends. The agent enforces permissions. Workspace mode requires `workspace_mode`.
+- **Text** sends the UTF-8 prompt, closes the write side and reads one UTF-8 reply until the server closes its side.
+
+`status` and quota checks open no connections to registered addresses. For these workers, `installed` means the entry is enabled. A successful run verifies connectivity. PromptSkiff never guesses a protocol, launches a fallback CLI or follows HTTP redirects. Cancelling closes the connection. The server controls whether computation stops.
+
+## CLI quick start
 
 1. Open `harnesses.json` next to `providers.json` in `CLAUDEX_HOME` (default `~/.claudex`). PromptSkiff creates it on startup.
 2. Copy one entry from the [example file](../examples/harnesses.json) into the existing `harnesses` object. The demo names and flags are fictional. Rename the entry to the CLI command on PATH, use its actual flags and remove `"enabled": false`. Sign in through the CLI. Keep credentials out of this file.

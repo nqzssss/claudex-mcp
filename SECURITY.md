@@ -12,6 +12,7 @@ PromptSkiff is a local, single-user stdio MCP server. Only connect trusted hosts
 | DeepSeek Harness | Headless `read-only` preset. Requests needing approval are rejected. | `workspace-write` with the same approval policy. |
 | OpenCode v2 | The [Plan agent](https://opencode.ai/docs/agents/) can write plan files. Shell commands and plugins depend on the user's permission rules. | Build agent under the user's rules. |
 | Custom program | The CLI must enforce read access with its own defaults, flags or ACP mode. | Requires explicit `workspace_args` or an ACP `workspace_mode`. The program enforces the boundary. |
+| Worker at an IP address | The server enforces its own permissions. PromptSkiff sends no files automatically. | Only ACP with an explicit `workspace_mode`. The agent operates on its own filesystem. |
 
 Antigravity workers use a temporary settings directory under `~/.gemini/antigravity-cli`. They preserve existing ask and deny rules, decline additional ACP permissions and remove the temporary directory on shutdown. The normal provider conversation store remains available for resume.
 
@@ -23,11 +24,17 @@ The code accepts typed flags and uses argument arrays. Keep `providers.json`, `h
 
 PromptSkiff automatically recognizes the `dsh` and `opencode` commands. Only keep trusted executables in the [search locations](docs/reference.md#harness-workers). To prevent delegation to an installed CLI, set its entry to `{"enabled":false}` in `harnesses.json`. Additional programs require explicit registration.
 
-Review the harness's permission rules, including project plugins and MCP tools, before using it. PromptSkiff sends prompts through stdin and supplies no automatic approval flag. It can check the selected command, access arguments and session ID on resume. It cannot verify the account, permissions or billing behind a harness's own settings. Never put credentials in the registration or its arguments.
+Review the harness's permission rules, including project plugins and MCP tools, before using it. PromptSkiff sends CLI prompts through stdin and supplies no automatic approval flag. It can check the selected command, access arguments and session ID on resume. It cannot verify the account, permissions or billing behind a harness's own settings. Never put credentials in the registration or its arguments.
 
 The [generic ACP client](docs/harnesses.md#acp) declines permission requests, supplies no MCP servers and provides no client filesystem or terminal operations. The agent can still use its own built-in tools. Check its default mode before enabling it. For JSONL, map only public progress and answer fields. Progress and replies appear in the run journal, and debug logs can contain raw events.
 
 An optional `models_command` runs the registered executable with the configured arguments during model refresh or first use. Choose a metadata-only command that requires no prompt. Keep secrets in the harness's own login. Only use registrations you trust.
+
+## Workers at an IP address
+
+[Address registrations](docs/harnesses.md#connect-by-ip-and-port) open outbound HTTP or TCP connections without encryption or authentication. Use loopback or a protected connection to a trusted server. Anyone able to intercept the traffic can read prompts and alter replies. Never expose a worker to the public internet. The local registry controls the destination. Model discovery can contact registered HTTP servers on refresh and first use.
+
+HTTP follow-ups resend this run's prior prompts and answers. PromptSkiff saves both as plaintext in the run folder. ACP sends the workspace path unless `remote_cwd` is configured. Local `roots` cannot restrict tools or file access on the server. Cancelling a run disconnects the client and may leave work running on the server.
 
 ## Accounts and data
 

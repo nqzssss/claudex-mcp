@@ -30,7 +30,8 @@ Example arguments for `run`:
 | Antigravity | `timeout_seconds` from 1 to 3600 | ACP `session/prompt` |
 | DSH and OpenCode v2 | None | Queued for the next turn in the same session |
 | [ACP](harnesses.md#acp) | None | Queued if the agent advertises resume or load |
-| [JSONL](harnesses.md#jsonl) | None | Queued if `resume_args` is set |
+| [JSONL](harnesses.md#jsonl) | None | Queued with `resume_args` for a CLI or `resume_field` for TCP |
+| [OpenAI-compatible HTTP](harnesses.md#connect-by-ip-and-port) | None | Queued and sent with prior turns from this run |
 | Plain text | None | One turn only |
 
 Antigravity workers can read files by name but cannot list or search folders. Put the file paths they need in the prompt.
@@ -130,10 +131,11 @@ To check discovery, call `refresh` with `{"provider":"dsh"}` or `{"provider":"op
 - **[DSH](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/bundle/headless/README.md)** uses the headless profile. A [per-run overlay](../lib/dsh-login.yml) enables DSH's own saved sign-in and selects `deepseek-account`. Sign in to DeepSeek in DSH under the same `DSH_HOME`. The default model is `deepseek-flash`. To offer more, set `"models": ["deepseek-flash", "deepseek-v4-pro"]` in the entry. Availability depends on your account.
 - **[OpenCode v2](https://opencode.ai/docs/cli/commands/#run)** uses standalone mode with its configured default model. To pin choices, set `"models": ["provider/model"]` with real IDs from your OpenCode setup and use `opencode/provider/model` as the target. Check the account and billing for each provider. [Plan and Build](https://opencode.ai/docs/agents/) follow OpenCode's own permissions.
 - **Other programs** can use ACP over stdio, newline-delimited JSON events, or plain text. A GUI alone needs an unattended interface or a trusted wrapper.
+- **[Servers](harnesses.md#connect-by-ip-and-port)** use `address` in place of a local command. Use the registration name as the target. For HTTP, `session_id` identifies the local run that holds the conversation.
 
 ### Register another program
 
-Follow [Add a CLI worker](harnesses.md) to choose a protocol and map your CLI's arguments and output. The [example registry](../examples/harnesses.json) contains disabled examples for all three formats. Edits take effect on the next call. Use a new run after changing the command or protocol.
+Follow [Add a worker](harnesses.md) to choose a protocol and map your CLI's arguments and output. The [example registry](../examples/harnesses.json) contains disabled examples for CLIs and servers. Edits take effect on the next call. Use a new run after changing the command, address or protocol.
 
 ## Debugging
 
@@ -145,7 +147,7 @@ Start with `status` and the run ID. It returns the state, the error, the confirm
 | --- | --- |
 | `manifest.json` | State, model, provider session, error |
 | `events.jsonl` | Timeline of messages, questions and answers |
-| `turn-N.json` | The answer of each turn |
+| `turn-N.json` | The answer of each turn and, for HTTP chat, its prompt |
 | `debug.log` | Only with `debug` on, see below |
 
 **What the worker read and ran** is in the provider's own transcript. Search for the session ID in:
@@ -156,7 +158,7 @@ Start with `status` and the run ID. It returns the state, the error, the confirm
 | Codex | `~/.codex/sessions` |
 | Antigravity | `~/.gemini/antigravity-cli/conversations` |
 
-**To see the full exchange,** set `"debug": true` in `~/.claudex/providers.json`. It applies to the next run or follow-up, without a restart. `debug.log` then records the CLI command, every message sent and received including tool calls, error output and the exit code. Follow it live with `tail -f`.
+**To see the CLI exchange,** set `"debug": true` in `~/.claudex/providers.json`. It applies to the next run or follow-up, without a restart. `debug.log` then records the CLI command, every message sent and received including tool calls, error output and the exit code. For address registrations it records only worker lifecycle events. Follow it live with `tail -f`.
 
 The log contains your prompts and any file content the worker read. Run tokens, account details and your Codex configuration are left out. It stops at 20 MB and is deleted with the run. Turn it off when you are done, and check it before sharing it.
 

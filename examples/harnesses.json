@@ -2,6 +2,10 @@
   "harnesses": {
     "dsh": { "models": ["deepseek-flash", "deepseek-v4-pro"] },
     "opencode": {},
+    "local": { "enabled": false, "address": "127.0.0.1:1234" },
+    "stream": { "enabled": false, "address": "127.0.0.1:9001", "protocol": "jsonl" },
+    "agent": { "enabled": false, "address": "127.0.0.1:9002", "protocol": "acp", "remote_cwd": "/work" },
+    "plain": { "enabled": false, "address": "127.0.0.1:9003", "protocol": "text" },
     "acp-demo": {
       "enabled": false,
       "protocol": "acp",

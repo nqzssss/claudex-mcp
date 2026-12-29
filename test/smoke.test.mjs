@@ -4,6 +4,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { createServer as httpServer } from 'node:http';
+import { createServer as tcpServer } from 'node:net';
+import { once } from 'node:events';
+import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { connect } from './client.mjs';
 import { claudeLimits,codexLimits } from '../lib/quota.mjs';
@@ -709,5 +713,222 @@ test('invalid protocol settings fail before launching a CLI',()=>protocolTest('j
     await assert.rejects(run('no'),/harnesses.json/);
   }
   assert.equal(fs.existsSync(path.join(root,'trace')),false);
+}));
+});
+
+// Use real loopback connections and the normal MCP entry points. Even a
+// failed assertion must release a peer waiting for a follow-up or cancel.
+async function listening(server,fn) {
+  const sockets=new Set();
+  server.on('connection',socket=>{
+    sockets.add(socket);
+    socket.on('error',()=>{});
+    socket.on('close',()=>sockets.delete(socket));
+  });
+  server.listen(0,'127.0.0.1');
+  await once(server,'listening');
+  const address='127.0.0.1:'+server.address().port;
+  try { await fn(address); }
+  finally {
+    for (const socket of sockets) socket.destroy();
+    await new Promise(resolve=>server.close(resolve));
+  }
+}
+const listenLines=(receive,fn)=>listening(tcpServer(socket=>{
+  const lines=createInterface({input:socket});
+  lines.on('error',()=>{});
+  lines.on('line',line=>receive(JSON.parse(line),socket,object=>socket.write(JSON.stringify(object)+'\n')));
+}),fn);
+const networkTask={...task,target:'lab'};
+
+describe('IP workers',{concurrency:3},()=>{
+test('bare address discovers HTTP models, caches IDs and continues only this conversation',()=>harnessTest(async({local,configure,root})=>{
+  const requests=[];
+  await listening(httpServer(async(req,res)=>{
+    let data='';
+    for await (const chunk of req) data+=chunk;
+    requests.push({url:req.url,method:req.method,body:data && JSON.parse(data),auth:req.headers.authorization});
+    if (req.url==='/v1/models') return res.end(JSON.stringify({data:[{id:'a/b',secret:'private'},{id:'small'}]}));
+    res.end(JSON.stringify({model:'resolved',provider:{name:'example'},choices:[{message:{content:'answer'},finish_reason:'stop'}]}));
+  }),async address=>{
+    configure({lab:{address}});
+    const info={provider:'lab'};
+    assert.equal((await local.tool('status',{...info,include_models:true})).providers[0].models_stale,true);
+    await local.tool('refresh',{...info,scope:'quota'});
+    await assert.rejects(local.tool('run',{...networkTask,access:'workspace'}),/does not support/);
+    assert.deepEqual(requests,[]);
+    const first=await local.tool('run',{...networkTask,prompt:'first prompt'});
+    assert.equal(first.text,'answer');
+    assert.equal(first.model,'a/b');
+    assert.equal(first.confirmed_model,'resolved');
+    assert.equal(first.reported_provider,'example');
+    const listed=(await local.tool('status',{...info,offline:true,include_models:true})).providers[0];
+    assert.deepEqual(listed.models.map(m=>m.id),['a/b','small']);
+    assert.doesNotMatch(fs.readFileSync(path.join(root,'catalog.json'),'utf8'),/private/);
+    assert.doesNotMatch(JSON.stringify(await local.tool('status',{run_id:first.run_id})),/first prompt/);
+    await local.tool('message',{run_id:first.run_id,text:'second'});
+    assert.equal((await finished(local,first.run_id)).turn,2);
+    const initial={role:'user',content:'first prompt'};
+    assert.deepEqual(requests,[
+      {url:'/v1/models',method:'GET',body:'',auth:undefined},
+      {url:'/v1/chat/completions',method:'POST',auth:undefined,body:{model:'a/b',stream:false,messages:[initial]}},
+      {url:'/v1/chat/completions',method:'POST',auth:undefined,body:{model:'a/b',stream:false,
+        messages:[initial,{role:'assistant',content:'answer'},{role:'user',content:'second'}]}}
+    ]);
+    assert.equal((await local.tool('refresh',info)).providers[0].model_count,2);
+    assert.equal(requests.length,4);
+    configure({lab:{address:'127.0.0.1:1',models:['a/b']}});
+    await assert.rejects(local.tool('message',{run_id:first.run_id,text:'third'}),/changed/);
+  });
+}));
+test('HTTP discovery retains the last valid list only for the original address',()=>harnessTest(async({local,configure})=>{
+  let count=0;
+  await listening(httpServer((req,res)=>{
+    if (++count===1) res.end(JSON.stringify({data:[{id:'cached'}]}));
+    else res.writeHead(500).end('private');
+  }),async address=>{
+    configure({lab:{address}});
+    const refresh=async()=>(await local.tool('refresh',{provider:'lab'})).providers[0];
+    assert.equal((await refresh()).models_stale,false);
+    const stale=await refresh();
+    assert.equal(stale.models_stale,true);
+    assert.equal(stale.models[0].id,'cached');
+    assert.doesNotMatch(stale.error,/private/);
+    await listening(httpServer((req,res)=>res.end('{"data":[]}')),async other=>{
+      configure({lab:{address:other}});
+      const empty=await refresh();
+      assert.deepEqual(empty.models,[]);
+      await assert.rejects(local.tool('run',networkTask),/model discovery/);
+    });
+  });
+}));
+test('fixed HTTP models bypass discovery and reject redirects, invalid JSON and truncated answers',()=>harnessTest(async({local,configure})=>{
+  const paths=[];
+  await listening(httpServer((req,res)=>{
+    paths.push(req.url);
+    req.resume();
+    if (paths.length===1) res.writeHead(307,{Location:'/untrusted'});
+    if (paths.length<=2) return res.end('private');
+    res.end(JSON.stringify({choices:[{message:{content:'private'},finish_reason:'length'}]}));
+  }),async address=>{
+    configure({lab:{address,models:['fixed']}});
+    assert.equal((await local.tool('refresh',{provider:'lab'})).providers[0].model_count,1);
+    for (const pattern of [/HTTP 307/,/Invalid JSON/,/complete/]) {
+      await assert.rejects(local.tool('run',networkTask),e=>pattern.test(e.message) && !e.message.includes('private'));
+    }
+    assert.deepEqual(paths,Array(3).fill('/v1/chat/completions'));
+  });
+}));
+test('TCP JSONL frames multiline input, streams progress and resumes on a fresh socket',()=>harnessTest(async({configure,local})=>{
+  const frames=[];
+  let finish;
+  await listenLines((frame,socket,send)=>{
+    frames.push(frame);
+    if (frames.length===1) {
+      send({type:'progress',text:'reading',session_id:'s1'});
+      finish=()=>{
+        socket.write('{"type":"del');
+        setImmediate(()=>socket.write('ta","text":"ok"}\n{"type":"final"}\n'));
+      };
+    } else send({type:'final',text:'done',session_id:'s1'});
+  },async address=>{
+    configure({lab:{address,protocol:'jsonl',resume_field:'resume',models:['fast']}});
+    const r=await local.tool('run',{...networkTask,prompt:'a\nb'});
+    assert.equal(r.events[0].text,'reading');
+    assert.equal((await local.tool('message',{run_id:r.run_id,text:'next'})).delivery,'queued');
+    finish();
+    assert.equal((await finished(local,r.run_id)).text,'done');
+    assert.deepEqual(frames,[{prompt:'a\nb',model:'fast'},{prompt:'next',model:'fast',resume:'s1'}]);
+    assert.equal((await local.tool('status',{run_id:r.run_id})).events.find(e=>e.kind==='intermediate').text,'ok');
+  });
+}));
+test('interrupted TCP turns fail without exposing partial replies or falling back to a CLI',()=>harnessTest(async({configure,local,calls})=>{
+  await listenLines((frame,socket)=>{
+    if (frame.method) socket.end();
+    else socket.end('{"type":"delta","text":"private"}\n');
+  },async address=>{
+    for (const protocol of ['jsonl','acp']) {
+      configure({lab:{address,protocol}});
+      await assert.rejects(local.tool('run',networkTask),e=>/JSONL|ACP/.test(e.message) && !e.message.includes('private'));
+    }
+    assert.deepEqual(calls(),[]);
+  });
+}));
+test('TCP ACP negotiates models and loads a remote session in the configured directory',()=>harnessTest(async({configure,local})=>{
+  const calls=[];
+  await listenLines(({id,method,params},socket,send)=>{
+    calls.push({method,params});
+    const reply=result=>send({jsonrpc:'2.0',id,result});
+    if (method==='initialize') return reply({protocolVersion:1,agentCapabilities:{loadSession:true}});
+    if (method==='session/prompt') {
+      send({jsonrpc:'2.0',method:'session/update',params:{sessionId:'acp-1',
+        update:{sessionUpdate:'agent_message_chunk',content:{type:'text',text:'answer '+params.prompt[0].text}}}});
+      return reply({stopReason:'end_turn'});
+    }
+    reply({sessionId:'acp-1',models:{currentModelId:'fast',availableModels:[{modelId:'fast'}]}});
+  },async address=>{
+    configure({lab:{address,protocol:'acp',remote_cwd:'/work'}});
+    await local.tool('refresh',{provider:'lab'});
+    assert.deepEqual(calls,[]);
+    const r=await local.tool('run',networkTask);
+    assert.equal(r.confirmed_model,'fast');
+    assert.equal(r.text,'answer hello');
+    await local.tool('message',{run_id:r.run_id,text:'again'});
+    assert.equal((await finished(local,r.run_id)).text,'answer again');
+    assert.deepEqual(calls.map(c=>c.method),['initialize','session/new','session/prompt','initialize','session/load','session/prompt']);
+    assert.deepEqual(calls[4].params,{sessionId:'acp-1',cwd:'/work',mcpServers:[]});
+  });
+}));
+test('plain TCP sends raw UTF-8 through EOF and supports a single turn',()=>harnessTest(async({local,configure})=>{
+  await listening(tcpServer({allowHalfOpen:true},socket=>{
+    let text='';
+    socket.setEncoding('utf8');
+    socket.on('data',chunk=>{text+=chunk;});
+    socket.on('end',()=>socket.end('received '+text));
+  }),async address=>{
+    configure({lab:{address,protocol:'text'}});
+    const r=await local.tool('run',{...networkTask,prompt:'first\nsecond 🍐'});
+    assert.equal(r.text,'received first\nsecond 🍐');
+    assert.equal(r.resumable,false);
+  });
+}));
+test('invalid addresses, mixed settings and disabled registrations never connect',()=>harnessTest(async({local,configure})=>{
+  let connections=0;
+  await listening(tcpServer(socket=>{connections++;socket.destroy();}),async address=>{
+    for (const invalid of ['example.com:12','127.1:12','127.0.0.1:0','127.0.0.1:65536','::1:80','[1.2.3.4]:8',
+      'http://'+address,'user@'+address,address+'/path',null,42,'']) {
+      configure({lab:{address:invalid}});
+      await assert.rejects(local.tool('run',networkTask),/address/);
+    }
+    for (const bad of [{command:'node'},{args:[]},{path:mock},{api_key:'private'},{protocol:'other'},
+      {protocol:'jsonl',resume_args:['{session}']},{protocol:'jsonl',resume_field:'prompt'},
+      {protocol:'acp',remote_cwd:'relative'}]) {
+      configure({lab:{address,...bad}});
+      await assert.rejects(local.tool('run',networkTask),/harnesses.json/);
+    }
+    configure({lab:{address,enabled:false},ipv6:{address:'[::1]:8080'}});
+    assert.equal((await local.tool('refresh',{provider:'lab'})).providers[0].installed,false);
+    assert.equal((await local.tool('status',{provider:'ipv6',offline:true})).providers[0].installed,true);
+    await assert.rejects(local.tool('run',networkTask),/disabled/);
+    await assert.rejects(local.tool('run',{...task,target:address}),/Unknown/);
+    assert.equal(connections,0);
+  });
+}));
+for (const protocol of ['openai','jsonl']) test(protocol+' cancellation closes the active connection',{timeout:15000},()=>harnessTest(async({configure,local})=>{
+  const ready=Promise.withResolvers(),closed=Promise.withResolvers();
+  const accept=socket=>{
+    socket.once('close',()=>closed.resolve());
+    socket.resume();
+    ready.resolve();
+  };
+  await listening(protocol==='openai' ? httpServer(req=>{req.resume();accept(req.socket);}) :
+    tcpServer(socket=>socket.once('data',()=>accept(socket))),async address=>{
+    configure({lab:{address,protocol,models:['fixed']}});
+    const {run_id}=await local.tool('run',{...networkTask,wait_seconds:0});
+    await ready.promise;
+    await local.tool('cancel',{run_id});
+    assert.equal((await finished(local,run_id)).status,'cancelled');
+    await closed.promise;
+  });
 }));
 });

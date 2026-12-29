@@ -12,7 +12,9 @@ The checks cover both MCP handshakes, account-only status, catalog selection, wo
 
 Simulated DSH, OpenCode and plain-text workers check registration changes, access arguments, session continuity, incomplete replies and cancellation. The suite also runs the ACP and JSONL entries from the [example registry](../examples/harnesses.json) against an offline CLI. It checks permission refusals, session replay, model selection, streaming progress, malformed frames and cancellation.
 
-To check a local registration without starting the harness, call `status` with `{"provider":"your-cli","offline":true,"include_models":true}`. A model `refresh` can invoke a configured `models_command`.
+Temporary loopback servers exercise [address registrations](harnesses.md#connect-by-ip-and-port) through the same MCP tools. The tests cover HTTP model discovery, history replay, redirect refusal, JSONL framing, ACP session loading, plain text, interrupted turns and cancellation. They need no external network or running model.
+
+To check a local registration without starting the harness, call `status` with `{"provider":"your-cli","offline":true,"include_models":true}`. A model `refresh` can invoke a configured `models_command` or contact a registered HTTP model server.
 
 ## With your own subscriptions
 

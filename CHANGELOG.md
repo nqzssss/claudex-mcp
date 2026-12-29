@@ -4,6 +4,8 @@ Restart your apps after every update.
 
 ## Unreleased
 
+- [Connect a worker by IP and port](docs/harnesses.md#connect-by-ip-and-port). Set `address` in `harnesses.json` for an OpenAI-compatible HTTP server, or choose JSONL, ACP or plain text over TCP. Use a trusted network because these connections send plaintext.
+
 - [Add ACP and JSONL workers in `harnesses.json`](docs/harnesses.md). The [example file](examples/harnesses.json) shows how to launch a CLI, read its answers and continue a session. Compatible workers can report progress, list models and select reasoning effort. Existing plain-text entries still work.
 
 - Use installed DSH and OpenCode v2 workers by name with the existing tools and the harness's own login. Follow-ups resume the same session after each turn. The optional `harnesses.json` configures model choices, disables workers and registers other CLIs.
